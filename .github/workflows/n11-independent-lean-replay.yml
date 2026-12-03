@@ -1884,6 +1884,95 @@ jobs:
               exact cos_angle_arc _ _ hδ0 hδ
                 (abs_le.mpr ⟨le_of_not_gt hn,le_of_not_gt hp⟩) hc
 
+          -- A periodic indicator lets us recenter each arc before integration.
+          noncomputable def angleSet (d δ : ℝ) : Set ℝ :=
+            {t | Real.cos δ ≤ Real.cos (t-d)}
+
+          theorem angleSet_measurable (d δ : ℝ) : MeasurableSet (angleSet d δ) := by
+            apply IsClosed.measurableSet
+            exact isClosed_le continuous_const (Real.continuous_cos.comp (continuous_id.sub continuous_const))
+
+          theorem circle_arc_mass (A B C d δ : ℝ) (hδ0 : 0 ≤ δ) (hδπ : δ ≤ Real.pi) :
+              (∫ t in (0:ℝ)..(2*Real.pi), (angleSet d δ).indicator (density A B C) t) =
+              A*δ + B*Real.cos d*Real.sin δ +
+                C*(2*(Real.cos d)^2-1)*Real.sin δ*Real.cos δ := by
+            classical
+            have period : Function.Periodic ((angleSet d δ).indicator (density A B C)) (2*Real.pi) := by
+              intro x
+              have hm : x+2*Real.pi ∈ angleSet d δ ↔ x ∈ angleSet d δ := by
+                change (Real.cos δ ≤ Real.cos (x+2*Real.pi-d)) ↔
+                  (Real.cos δ ≤ Real.cos (x-d))
+                rw [show x+2*Real.pi-d = (x-d)+2*Real.pi by ring, Real.cos_add_two_pi]
+              have hden : density A B C (x+2*Real.pi) = density A B C x := by
+                unfold density
+                rw [Real.cos_add_two_pi,
+                  show 2*(x+2*Real.pi) = (2*x+2*Real.pi)+2*Real.pi by ring,
+                  Real.cos_add_two_pi, Real.cos_add_two_pi]
+              by_cases hx : x ∈ angleSet d δ
+              · rw [Set.indicator_of_mem (hm.mpr hx), Set.indicator_of_mem hx, hden]
+              · rw [Set.indicator_of_notMem (fun h => hx (hm.mp h)), Set.indicator_of_notMem hx]
+            have hh := period.intervalIntegral_add_eq 0 (d-Real.pi)
+            rw [zero_add, show d-Real.pi+2*Real.pi = d+Real.pi by ring] at hh
+            rw [hh]
+            have hp : d-Real.pi ≤ d+Real.pi := by linarith [Real.pi_pos]
+            have hc : d-δ ≤ d+δ := by linarith
+            calc
+              (∫ t in (d-Real.pi)..(d+Real.pi), (angleSet d δ).indicator (density A B C) t) =
+                ∫ t in (d-Real.pi)..(d+Real.pi), (Set.Icc (d-δ) (d+δ)).indicator (density A B C) t := by
+                  apply intervalIntegral.integral_congr_Ioo_of_le hp
+                  intro t ht
+                  have ht' := Set.mem_Ioo.mp ht
+                  have he : t ∈ angleSet d δ ↔ t ∈ Set.Icc (d-δ) (d+δ) := by
+                    change Real.cos δ ≤ Real.cos (t-d) ↔ _
+                    constructor
+                    · intro htcos
+                      have ha : |t-d| ≤ Real.pi := abs_le.mpr ⟨by linarith [ht'.1], by linarith [ht'.2]⟩
+                      have hz := abs_le.mp (cos_angle_arc _ _ hδ0 hδπ ha htcos)
+                      exact ⟨by linarith [hz.1], by linarith [hz.2]⟩
+                    · intro hu
+                      have hu' := Set.mem_Icc.mp hu
+                      have hz : |t-d| ≤ δ := abs_le.mpr ⟨by linarith [hu'.1], by linarith [hu'.2]⟩
+                      rw [← Real.cos_abs (t-d)]
+                      exact Real.strictAntiOn_cos.antitoneOn
+                        ⟨abs_nonneg _, hz.trans hδπ⟩ ⟨hδ0, hδπ⟩ hz
+                  by_cases htarc : t ∈ angleSet d δ
+                  · rw [Set.indicator_of_mem htarc, Set.indicator_of_mem (he.mp htarc)]
+                  · rw [Set.indicator_of_notMem htarc, Set.indicator_of_notMem (fun h => htarc (he.mpr h))]
+              _ = (∫ t in (d-δ)..(d+δ), density A B C t) := by
+                  rw [intervalIntegral.integral_of_le hp, setIntegral_indicator measurableSet_Icc,
+                    intervalIntegral.integral_of_le hc]
+                  have hsub : Set.Icc (d-δ) (d+δ) ⊆ Set.Ioc (d-Real.pi) (d+Real.pi) ∨ δ = Real.pi := by
+                    rcases lt_or_eq_of_le hδπ with hl | hl
+                    · left
+                      intro t ht
+                      exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+                    · exact Or.inr hl
+                  rcases hsub with hl | hl
+                  · rw [Set.inter_eq_right.mpr hl, integral_Icc_eq_integral_Ioc]
+                  · subst δ
+                    congr 1
+                    exact Set.inter_eq_left.mpr (fun _ h => ⟨le_of_lt h.1,h.2⟩)
+              _ = _ := arc_mass A B C d δ
+
+          theorem circle_cover_mass {ι : Type*} [Fintype ι] (A B C : ℝ) (d δ : ι → ℝ)
+              (hw : |B|+|C| ≤ A) (h0 : ∀ i, 0 ≤ δ i) (hπ : ∀ i, δ i ≤ Real.pi)
+              (hcover : ∀ t ∈ Set.Ioc (0:ℝ) (2*Real.pi), ∃ i, Real.cos (δ i) ≤ Real.cos (t-d i)) :
+              A*Real.pi ≤ ∑ i, (A*δ i + B*Real.cos (d i)*Real.sin (δ i) +
+                C*(2*(Real.cos (d i))^2-1)*Real.sin (δ i)*Real.cos (δ i)) := by
+            have hp : (0:ℝ) ≤ 2*Real.pi := by linarith [Real.pi_pos]
+            have hcont : Continuous (density A B C) := by unfold density; fun_prop
+            have hf := (hcont.intervalIntegrable (μ := volume) 0 (2*Real.pi)).1
+            have hab := finite_cover_integral (volume.restrict (Set.Ioc (0:ℝ) (2*Real.pi)))
+              (density A B C) (fun i => angleSet (d i) (δ i)) hf
+              (Filter.Eventually.of_forall (fun t => density_nonneg A B C t hw))
+              (fun i => angleSet_measurable (d i) (δ i))
+              (ae_restrict_of_forall_mem measurableSet_Ioc hcover)
+            simp_rw [← intervalIntegral.integral_of_le hp] at hab
+            simpa only [full_circle_mass, fun i => circle_arc_mass A B C (d i) (δ i) (h0 i) (hπ i)] using hab
+
+          #print axioms circle_arc_mass
+          #print axioms circle_cover_mass
+
           #print axioms finite_cover_integral
           #print axioms wrapped_arc
 
@@ -1894,7 +1983,7 @@ jobs:
           LEAN
           timeout 100s lake env lean -j1 -o NineRingIntegral373.olean NineRingIntegral373.lean | tee nineintegral.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' nineintegral.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' nineintegral.log)" -eq 5
+          test "$(grep -c 'depends on axioms' nineintegral.log)" -eq 7
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRingIntegral373'
 
       - name: Retrieve the three pinned ten-disk proof artifacts
