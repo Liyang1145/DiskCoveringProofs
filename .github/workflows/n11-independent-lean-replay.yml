@@ -2680,6 +2680,155 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
 
+      - name: Check binary chart subdivision and logic-only obstructions
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineChartLogic373.lean <<'LEAN'
+          import TenWindow373
+          namespace N11Formalization.NineChartLogic373
+          open TenBoxes373
+
+          theorem plane_norm_sq (x y : ℝ) : ‖(⟨x,y⟩ : ℂ)‖^2 = x^2+y^2 := by
+            rw [Complex.sq_norm, Complex.normSq_apply]
+            change x*x+y*y = x^2+y^2
+            ring
+
+          theorem le_of_squares {a b : ℝ} (hb : 0 ≤ b) (h : a^2 ≤ b^2) : a ≤ b := by
+            by_contra! h'
+            have h1 := mul_pos (sub_pos.mpr h') (show 0 < a+b by linarith only [h',hb])
+            nlinarith only [h1,h]
+
+          theorem outer_misses_core (S R x y X Y : ℝ) (hR : 0 ≤ R) (hS : 0 ≤ S-2*R)
+              (hyp : x^2+y^2 < (S-2*R)^2) (outer : (S-R)^2 ≤ X^2+Y^2) :
+              R^2 < (X-x)^2+(Y-y)^2 := by
+            by_contra! hh
+            let p : ℂ := ⟨x,y⟩
+            let q : ℂ := ⟨X-x,Y-y⟩
+            have hp : ‖p‖ < S-2*R := by
+              by_contra! hn
+              have hn' := mul_nonneg (sub_nonneg.mpr hn) (add_nonneg (norm_nonneg p) hS)
+              have he : ‖p‖^2 = x^2+y^2 := plane_norm_sq x y
+              nlinarith only [hn',he,hyp]
+            have hq : ‖q‖ ≤ R := le_of_squares hR (by
+              change ‖(⟨X-x,Y-y⟩ : ℂ)‖^2 ≤ R^2
+              rwa [plane_norm_sq])
+            have ha : p+q = (⟨X,Y⟩ : ℂ) := by
+              apply Complex.ext <;> simp [p,q] <;> ring
+            have ht := (norm_add_le p q).trans_lt (show ‖p‖+‖q‖ < S-R by linarith only [hp,hq])
+            rw [ha] at ht
+            have hZ : 0 ≤ ‖(⟨X,Y⟩ : ℂ)‖ := norm_nonneg _
+            have hU : 0 ≤ S-R := by linarith only [hR,hS]
+            have hL : S-R ≤ ‖(⟨X,Y⟩ : ℂ)‖ := le_of_squares hZ (by rwa [plane_norm_sq])
+            exact (not_lt_of_ge hL) ht
+
+          theorem nearer_leaf (F : Box) (l : ℤ) (e x y : ℝ) (hF : F.In x y)
+              (hl0 : (0:ℝ) ≤ l) (hle : (l:ℝ) ≤ e) (hm : e^2 ≤ x^2+y^2)
+              (h : (axisFar F.xl F.xh)^2+(axisFar F.yl F.yh)^2 < l^2) : False := by
+            have h' : (axisFar F.xl F.xh:ℝ)^2+(axisFar F.yl F.yh:ℝ)^2 < (l:ℝ)^2 := by exact_mod_cast h
+            have hx := axis_sq_le_far hF.1 hF.2.1
+            have hy := axis_sq_le_far hF.2.2.1 hF.2.2.2
+            have hl := mul_nonneg (sub_nonneg.mpr hle) (show 0 ≤ e+(l:ℝ) by linarith only [hl0,hle])
+            nlinarith only [h',hx,hy,hm,hl]
+
+          theorem outer_leaf (F : Box) (L : ℤ) (x y : ℝ) (hF : F.In x y)
+              (inside : x^2+y^2 ≤ (L:ℝ)^2)
+              (h : L^2 < (gapI F.xl F.xh 0)^2+(gapI F.yl F.yh 0)^2) : False := by
+            have h' := integer_gap_cannot_hit (R := L) (X := 0) (Y := 0) hF h
+            norm_num only [Int.cast_zero, sub_zero] at h'
+            exact (not_lt_of_ge inside) h'
+
+          theorem witness_leaf (S R : ℝ) (e u v x y : ℝ) (X Y : Fin 9 → ℝ)
+              (hr : 0 ≤ R) (hrS : 0 ≤ S-2*R)
+              (hcore : x^2+y^2 < (S-2*R)^2)
+              (hE : R^2 < (e-x)^2+(0-y)^2) (hF : R^2 < (u-x)^2+(v-y)^2)
+              (houter : ∀ i, (S-R)^2 ≤ (X i)^2+(Y i)^2)
+              (cover : x^2+y^2 ≤ S^2 →
+                (e-x)^2+(0-y)^2 ≤ R^2 ∨ (u-x)^2+(v-y)^2 ≤ R^2 ∨
+                  ∃ i, (X i-x)^2+(Y i-y)^2 ≤ R^2) : False := by
+            have hS : (S-2*R)^2 ≤ S^2 := by
+              have hh := mul_nonneg hr (show 0 ≤ S-R by linarith only [hr,hrS])
+              nlinarith only [hh]
+            obtain ⟨i, hit⟩ := ((cover (hcore.le.trans hS)).resolve_left (not_le_of_gt hE)).resolve_left (not_le_of_gt hF)
+            exact (not_lt_of_ge hit) (outer_misses_core S R x y (X i) (Y i) hr hrS hcore (houter i))
+
+          theorem antipodes_leaf (S R e u v t : ℝ) (X Y : Fin 9 → ℝ)
+              (hr : 0 ≤ R) (hs : 0 ≤ S-2*R) (ht : 0 ≤ t) (ht' : t < S-2*R)
+              (he : R^2 < e^2+t^2) (hm : e^2 ≤ u^2+v^2)
+              (houter : ∀ i, (S-R)^2 ≤ (X i)^2+(Y i)^2)
+              (cover : ∀ x y : ℝ, x^2+y^2 ≤ S^2 →
+                (e-x)^2+(0-y)^2 ≤ R^2 ∨ (u-x)^2+(v-y)^2 ≤ R^2 ∨
+                  ∃ i, (X i-x)^2+(Y i-y)^2 ≤ R^2) : False := by
+            have htS : t^2 < (S-2*R)^2 := by
+              have hp := mul_pos (sub_pos.mpr ht') (show 0 < S-2*R+t by linarith only [ht,ht'])
+              nlinarith only [hp]
+            have hS : (S-2*R)^2 ≤ S^2 := by
+              have hh := mul_nonneg hr (show 0 ≤ S-R by linarith only [hr,hs])
+              nlinarith only [hh]
+            have two : ∀ y : ℝ, y^2 = t^2 → u^2+(v-y)^2 ≤ R^2 := by
+              intro y hy
+              have hcore : (0:ℝ)^2+y^2 < (S-2*R)^2 := by nlinarith only [hy,htS]
+              have hfirst : ¬ (e-0)^2+(0-y)^2 ≤ R^2 := by
+                intro h
+                nlinarith only [h,hy,he]
+              rcases (cover 0 y (hcore.le.trans hS)).resolve_left hfirst with hit | ⟨i,hit⟩
+              · simpa only [sub_zero] using hit
+              · exact ((not_lt_of_ge hit)
+                  (outer_misses_core S R 0 y (X i) (Y i) hr hs hcore (houter i))).elim
+            have hup := two t rfl
+            have hdown := two (-t) (by ring)
+            nlinarith only [he, hm, hup, hdown]
+
+          structure HubRegion where
+            lo : ℤ
+            hi : ℤ
+            other : Box
+
+          def HubRegion.mem (b : HubRegion) (e x y : ℝ) : Prop :=
+            (b.lo:ℝ) ≤ e ∧ e ≤ (b.hi:ℝ) ∧ b.other.In x y
+
+          def HubRegion.All (b : HubRegion) (P : ℝ → ℝ → ℝ → Prop) : Prop :=
+            ∀ e x y, b.mem e x y → P e x y
+
+          theorem split_e (b : HubRegion) (m : ℤ) (P : ℝ → ℝ → ℝ → Prop)
+              (h₁ : ({b with hi := m} : HubRegion).All P)
+              (h₂ : ({b with lo := m} : HubRegion).All P) : b.All P := by
+            intro e x y h
+            rcases le_total e (m:ℝ) with hh | hh
+            · exact h₁ e x y ⟨h.1,hh,h.2.2⟩
+            · exact h₂ e x y ⟨hh,h.2.1,h.2.2⟩
+
+          theorem split_x (b : HubRegion) (m : ℤ) (P : ℝ → ℝ → ℝ → Prop)
+              (h₁ : ({b with other := {b.other with xh := m}} : HubRegion).All P)
+              (h₂ : ({b with other := {b.other with xl := m}} : HubRegion).All P) : b.All P := by
+            intro e x y h
+            rcases le_total x (m:ℝ) with hh | hh
+            · exact h₁ e x y ⟨h.1,h.2.1,h.2.2.1,hh,h.2.2.2.2⟩
+            · exact h₂ e x y ⟨h.1,h.2.1,hh,h.2.2.2.1,h.2.2.2.2⟩
+
+          theorem split_y (b : HubRegion) (m : ℤ) (P : ℝ → ℝ → ℝ → Prop)
+              (h₁ : ({b with other := {b.other with yh := m}} : HubRegion).All P)
+              (h₂ : ({b with other := {b.other with yl := m}} : HubRegion).All P) : b.All P := by
+            intro e x y h
+            rcases le_total y (m:ℝ) with hh | hh
+            · exact h₁ e x y ⟨h.1,h.2.1,h.2.2.1,h.2.2.2.1,h.2.2.2.2.1,hh⟩
+            · exact h₂ e x y ⟨h.1,h.2.1,h.2.2.1,h.2.2.2.1,hh,h.2.2.2.2.2⟩
+
+          #print axioms nearer_leaf
+          #print axioms outer_leaf
+          #print axioms witness_leaf
+          #print axioms antipodes_leaf
+          #print axioms split_e
+          #print axioms split_x
+          #print axioms split_y
+          end N11Formalization.NineChartLogic373
+          LEAN
+          timeout 140s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartLogic373.olean NineChartLogic373.lean' | tee ninechartlogic.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartlogic.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninechartlogic.log)" -eq 7
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartLogic373'
+
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
         uses: actions/download-artifact@v4
