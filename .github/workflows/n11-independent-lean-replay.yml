@@ -936,7 +936,7 @@ jobs:
               · exact hu.trans (le_max_right _ _)
             simpa only [sq_abs] using pow_le_pow_left₀ (abs_nonneg x) hle 2
 
-          def Box.RadialEmpty (b : Box) (L U : ℤ) : Prop :=
+          abbrev Box.RadialEmpty (b : Box) (L U : ℤ) : Prop :=
             (axisFar b.xl b.xh)^2+(axisFar b.yl b.yh)^2 < L^2 ∨
               U^2 < (gapI b.xl b.xh 0)^2+(gapI b.yl b.yh 0)^2
 
@@ -983,6 +983,111 @@ jobs:
           test "$(grep -c 'depends on axioms' tenboxes.log)" -eq 4
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenBoxes373'
 
+
+
+      - name: Prove the clipped-list quadtree checker sound
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > ClippedTree373.lean <<'LEAN'
+          import TenBoxes373
+          namespace N11Formalization.ClippedTree373
+          open N11Formalization.TenBoxes373
+          abbrev Wpt := ℤ × ℤ × ℕ
+
+          def keep (b : Box) (R : ℤ) (p : Wpt) : Bool :=
+            decide ((gapI b.xl b.xh p.1)^2+(gapI b.yl b.yh p.2.1)^2 ≤ R^2)
+
+          noncomputable def wHit (x y : ℝ) (R : ℤ) (p : Wpt) : ℕ := by
+            classical
+            exact if (x-p.1)^2+(y-p.2.1)^2 ≤ (R : ℝ)^2 then p.2.2 else 0
+
+          def total (ps : List Wpt) : ℕ := (ps.map fun p => p.2.2).sum
+
+          noncomputable def wMass (ps : List Wpt) (x y : ℝ) (R : ℤ) : ℕ :=
+            (ps.map (wHit x y R)).sum
+
+          theorem wHit_le (x y : ℝ) (R : ℤ) (p : Wpt) : wHit x y R p ≤ p.2.2 := by
+            classical
+            unfold wHit
+            split <;> omega
+
+          theorem wMass_le_total (ps : List Wpt) (x y : ℝ) (R : ℤ) :
+              wMass ps x y R ≤ total ps := by
+            induction ps with
+            | nil => exact le_rfl
+            | cons p ps ih =>
+              change wHit x y R p + wMass ps x y R ≤ p.2.2 + total ps
+              exact Nat.add_le_add (wHit_le x y R p) ih
+
+          theorem wMass_cons (p : Wpt) (ps : List Wpt) (x y : ℝ) (R : ℤ) :
+              wMass (p::ps) x y R = wHit x y R p + wMass ps x y R := rfl
+
+          theorem clip_preserves_mass (b : Box) (ps : List Wpt) (x y : ℝ) (R : ℤ)
+              (hx : b.In x y) :
+              wMass (ps.filter (keep b R)) x y R = wMass ps x y R := by
+            classical
+            induction ps with
+            | nil => rfl
+            | cons p ps ih =>
+              cases e : keep b R p with
+              | true => simp [List.filter_cons, e, wMass_cons, ih]
+              | false =>
+                have hn : ¬ ((gapI b.xl b.xh p.1)^2+(gapI b.yl b.yh p.2.1)^2 ≤ R^2) := by
+                  intro ht
+                  have et : keep b R p = true := decide_eq_true ht
+                  rw [et] at e
+                  contradiction
+                have hm : wHit x y R p = 0 := by
+                  unfold wHit
+                  exact if_neg (not_le_of_gt (integer_gap_cannot_hit hx (lt_of_not_ge hn)))
+                simp [List.filter_cons, e, wMass_cons, hm, ih]
+
+          inductive Tree where
+            | empty
+            | leaf
+            | split (i j : ℤ) (q00 q01 q10 q11 : Tree)
+
+          def verify (L U R : ℤ) (cap : ℕ) : Tree → Box → List Wpt → Bool
+            | .empty, b, _ => decide (b.RadialEmpty L U)
+            | .leaf, b, ps => decide (total (ps.filter (keep b R)) ≤ cap)
+            | .split i j q00 q01 q10 q11, b, ps =>
+                let qs := ps.filter (keep b R)
+                (verify L U R cap q00 (b.Child00 i j) qs && verify L U R cap q01 (b.Child01 i j) qs) &&
+                (verify L U R cap q10 (b.Child10 i j) qs && verify L U R cap q11 (b.Child11 i j) qs)
+
+          theorem verify_sound (L U R : ℤ) (cap : ℕ) (t : Tree) (b : Box) (ps : List Wpt)
+              (h : verify L U R cap t b ps = true) :
+              b.Sound L U (fun x y => wMass ps x y R ≤ cap) := by
+            induction t generalizing b ps with
+            | empty =>
+              intro x y hx hl hu
+              exact (radial_empty_elim hx (of_decide_eq_true h) hl hu).elim
+            | leaf =>
+              intro x y hx _ _
+              rw [← clip_preserves_mass b ps x y R hx]
+              exact (wMass_le_total _ x y R).trans (of_decide_eq_true h)
+            | split i j q00 q01 q10 q11 ih00 ih01 ih10 ih11 =>
+              simp only [verify, Bool.and_eq_true] at h
+              let qs := ps.filter (keep b R)
+              have hh : b.Sound L U (fun x y => wMass qs x y R ≤ cap) :=
+                split_sound b i j L U _ (ih00 _ qs h.1.1) (ih01 _ qs h.1.2)
+                  (ih10 _ qs h.2.1) (ih11 _ qs h.2.2)
+              intro x y hx hl hu
+              rw [← clip_preserves_mass b ps x y R hx]
+              exact hh x y hx hl hu
+
+          theorem mini : verify 0 2 1 1 (.split 0 0 .leaf .leaf .leaf .leaf)
+              ⟨-1,1,-1,1⟩ [(0,0,1)] = true := by decide
+
+          #print axioms verify_sound
+          #print axioms mini
+          end N11Formalization.ClippedTree373
+          LEAN
+          timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o ClippedTree373.olean ClippedTree373.lean' | tee clipped.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' clipped.log; then exit 1; fi
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' clipped.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v ClippedTree373'
 
       - name: Check actual frozen ten-disk weight leaves
         run: |
