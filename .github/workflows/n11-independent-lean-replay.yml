@@ -433,6 +433,63 @@ jobs:
           test "$(grep -c -E 'depends on axioms|does not depend on any axioms' lift.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterLift'
 
+      - name: Pilot block certificates for the concrete point table
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          curl -fLsS --retry 3 --max-time 120 \
+            "https://raw.githubusercontent.com/Liyang1145/DiskCoveringProofs/$SOURCE_COMMIT/assets/replay/n11-independent-20261203/n11-joint-unrestricted-373-exact-verified-parts.tar.gz" \
+            -o perimeter-archive.tar.gz
+          echo '7c9e148fcb41c1d48b417c14b0fb8925771bb45b17ec1fa65ed58d800fece185  perimeter-archive.tar.gz' | sha256sum -c -
+          tar -xOf perimeter-archive.tar.gz perimeter-380.json > perimeter-380.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("perimeter-380.json").read_text())
+          assert (len(p["P"]), p["S"], p["R"], p["w"]) == (257, 10000000, 3800000, 31)
+          def tree(lo, hi):
+              if hi - lo == 1:
+                  x,y,d = p["P"][lo]
+                  assert all(type(t) is int for t in (x,y,d))
+                  return f"({x}, {y}, {d})"
+              m = (lo + hi)//2
+              return f"(if i < {m} then {tree(lo,m)} else {tree(m,hi)})"
+          src = r"""
+          import Mathlib
+          namespace N11Formalization.PerimeterBlocks
+          set_option maxRecDepth 4096
+          set_option maxHeartbeats 1500000
+          abbrev Triple := ℤ × ℤ × ℤ
+          def point (i : ℕ) : Triple := @TREE@
+          def isUnit (p : Triple) : Bool :=
+            decide (0 < p.2.2 ∧ p.1^2 + p.2.1^2 = p.2.2^2)
+          def isSeparated (p q : Triple) : Bool :=
+            decide ((2 * 3800000 * p.2.2 * q.2.2)^2 <
+              ((p.1 * q.2.2 - q.1 * p.2.2)^2 + (p.2.1 * q.2.2 - q.2.1 * p.2.2)^2) * 10000000^2)
+          def isNear (i j : ℕ) : Bool :=
+            decide (min (((j : ℤ) - i) % 257) (((i : ℤ) - j) % 257) ≤ 31)
+          def good (i j : ℕ) : Bool := isNear i j || isSeparated (point i) (point j)
+          """.replace("@TREE@", tree(0,257))
+          labs = []
+          for a in (0, 8, 128, 248, 256):
+              n = min(8,257-a)
+              name = f"unitBlock{a}"
+              src += f"theorem {name} : ∀ i : Fin {n}, isUnit (point ({a} + i.val)) = true := by decide\n"
+              labs.append(name)
+          for a,b in ((0,0),(0,24),(0,32),(0,128),(128,0),(224,256),(256,0),(248,248)):
+              n,m = min(8,257-a), min(8,257-b)
+              name = f"pairBlock{a}_{b}"
+              src += f"theorem {name} : ∀ i : Fin {n}, ∀ j : Fin {m}, good ({a} + i.val) ({b} + j.val) = true := by decide\n"
+              labs.append(name)
+          src += "".join(f"#print axioms {name}\n" for name in labs)
+          src += "end N11Formalization.PerimeterBlocks\n"
+          Path("PerimeterBlocks.lean").write_text(src)
+          PY
+          timeout 150s lake env lean -j1 -o PerimeterBlocks.olean PerimeterBlocks.lean | tee block.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' block.log; then exit 1; fi
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' block.log)" -eq 13
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterBlocks'
+
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
         run: |
