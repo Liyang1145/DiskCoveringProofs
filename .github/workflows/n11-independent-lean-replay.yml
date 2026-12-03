@@ -1950,8 +1950,10 @@ jobs:
                   rcases hsub with hl | hl
                   · rw [Set.inter_eq_right.mpr hl, integral_Icc_eq_integral_Ioc]
                   · subst δ
-                    congr 1
-                    exact Set.inter_eq_left.mpr (fun _ h => ⟨le_of_lt h.1,h.2⟩)
+                    have hs : Set.Ioc (d-Real.pi) (d+Real.pi) ⊆ Set.Icc (d-Real.pi) (d+Real.pi) := by
+                      intro t ht
+                      exact ⟨le_of_lt ht.1, ht.2⟩
+                    rw [Set.inter_eq_left.mpr hs]
               _ = _ := arc_mass A B C d δ
 
           theorem circle_cover_mass {ι : Type*} [Fintype ι] (A B C : ℝ) (d δ : ι → ℝ)
@@ -1985,6 +1987,83 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' nineintegral.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' nineintegral.log)" -eq 7
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRingIntegral373'
+
+      - name: Connect the Fourier mass constraint to Euclidean coverage
+        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineFourierGeometry373.lean <<'LEAN'
+          import NineFourierAlgebra373
+          import NineRingIntegral373
+          namespace N11Formalization.NineFourierGeometry373
+          open NineFourierAlgebra373 NineRingIntegral373
+
+          theorem polar_dist_sq (s m t d : ℝ) :
+              (s*Real.cos t-m*Real.cos d)^2+(s*Real.sin t-m*Real.sin d)^2 =
+                m^2+s^2-2*m*s*Real.cos (t-d) := by
+            have ht := congrArg (fun v : ℝ => s^2*v) (Real.sin_sq_add_cos_sq t)
+            have hd := congrArg (fun v : ℝ => m^2*v) (Real.sin_sq_add_cos_sq d)
+            rw [Real.cos_sub]
+            nlinarith only [ht,hd]
+
+          noncomputable def arcContribution (A B C d δ : ℝ) : ℝ :=
+            A*δ + B*Real.cos d*Real.sin δ +
+              C*(2*(Real.cos d)^2-1)*Real.sin δ*Real.cos δ
+
+          theorem disk_ring_mass {ι : Type*} [Fintype ι]
+              (s r A B C : ℝ) (m d δ : ι → ℝ)
+              (hs : 0 < s) (hsr : s^2 ≠ r^2) (hw : |B|+|C| ≤ A)
+              (hm : ∀ i, 0 ≤ m i) (h0 : ∀ i, 0 ≤ δ i) (hπ : ∀ i, δ i ≤ Real.pi)
+              (hwidth : ∀ i, δ i = Real.pi ∨ 2*m i*s*Real.cos (δ i) ≤ (m i)^2+s^2-r^2)
+              (hcover : ∀ t, ∃ i,
+                (s*Real.cos t-m i*Real.cos (d i))^2+
+                  (s*Real.sin t-m i*Real.sin (d i))^2 ≤ r^2) :
+              A*Real.pi ≤ ∑ i, arcContribution A B C (d i) (δ i) := by
+            unfold arcContribution
+            apply circle_cover_mass A B C d δ hw h0 hπ
+            intro t _
+            obtain ⟨i, hi⟩ := hcover t
+            use i
+            rcases hwidth i with hf | hb
+            · rw [hf, Real.cos_pi]
+              exact Real.neg_one_le_cos _
+            · rw [polar_dist_sq] at hi
+              rcases eq_or_lt_of_le (hm i) with hz | hp
+              · have hz' : m i = 0 := hz.symm
+                rw [hz'] at hb hi
+                exfalso
+                exact hsr (by nlinarith only [hb, hi])
+              · exact hit_implies_cos_lower s r (m i) _ _ hs hp hb hi
+
+          theorem rings_pay_mass {ι κ : Type*} [Fintype ι] [Fintype κ]
+              (r : ℝ) (s A B C : κ → ℝ) (m d cap : ι → ℝ) (δ : κ → ι → ℝ)
+              (hs : ∀ k, 0 < s k) (hsr : ∀ k, (s k)^2 ≠ r^2)
+              (hw : ∀ k, |B k|+|C k| ≤ A k) (hm : ∀ i, 0 ≤ m i)
+              (h0 : ∀ k i, 0 ≤ δ k i) (hπ : ∀ k i, δ k i ≤ Real.pi)
+              (hwidth : ∀ k i, δ k i = Real.pi ∨
+                2*m i*s k*Real.cos (δ k i) ≤ (m i)^2+(s k)^2-r^2)
+              (hcover : ∀ k t, ∃ i,
+                (s k*Real.cos t-m i*Real.cos (d i))^2+
+                  (s k*Real.sin t-m i*Real.sin (d i))^2 ≤ r^2)
+              (hcap : ∀ i, (∑ k, arcContribution (A k) (B k) (C k) (d i) (δ k i)) ≤ cap i) :
+              (∑ k, A k)*Real.pi ≤ ∑ i, cap i := by
+            rw [Finset.sum_mul]
+            calc
+              _ ≤ ∑ k, ∑ i, arcContribution (A k) (B k) (C k) (d i) (δ k i) :=
+                Finset.sum_le_sum (fun k _ => disk_ring_mass (s k) r (A k) (B k) (C k)
+                  m d (δ k) (hs k) (hsr k) (hw k) hm (h0 k) (hπ k) (hwidth k) (hcover k))
+              _ = ∑ i, ∑ k, arcContribution (A k) (B k) (C k) (d i) (δ k i) := Finset.sum_comm
+              _ ≤ _ := Finset.sum_le_sum (fun i _ => hcap i)
+
+          #print axioms disk_ring_mass
+          #print axioms rings_pay_mass
+          end N11Formalization.NineFourierGeometry373
+          LEAN
+          timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineFourierGeometry373.olean NineFourierGeometry373.lean' | tee ninegeom.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninegeom.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninegeom.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierGeometry373'
 
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
