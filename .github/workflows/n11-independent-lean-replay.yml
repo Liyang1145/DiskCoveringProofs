@@ -1080,13 +1080,48 @@ jobs:
           theorem mini : verify 0 2 1 1 (.split 0 0 .leaf .leaf .leaf .leaf)
               ⟨-1,1,-1,1⟩ [(0,0,1)] = true := by decide
 
+
+          theorem total_le_of_cover {C : Type*} [Fintype C] (ps : List Wpt)
+              (X Y : C → ℝ) (R : ℤ)
+              (hc : ∀ p ∈ ps, ∃ i, (X i-p.1)^2+(Y i-p.2.1)^2 ≤ (R : ℝ)^2) :
+              total ps ≤ ∑ i, wMass ps (X i) (Y i) R := by
+            classical
+            induction ps with
+            | nil => simp [total, wMass]
+            | cons p ps ih =>
+              obtain ⟨i, hi⟩ := hc p (List.mem_cons_self ..)
+              have hs : wHit (X i) (Y i) R p ≤ ∑ j, wHit (X j) (Y j) R p :=
+                Finset.single_le_sum (f := fun j => wHit (X j) (Y j) R p)
+                  (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
+              have hp : wHit (X i) (Y i) R p = p.2.2 := by
+                unfold wHit
+                exact if_pos hi
+              rw [hp] at hs
+              have ht := ih (fun q hq => hc q (List.mem_cons_of_mem _ hq))
+              change p.2.2 + total ps ≤ ∑ j, wMass (p::ps) (X j) (Y j) R
+              simp only [wMass_cons, Finset.sum_add_distrib]
+              exact Nat.add_le_add hs ht
+
+          theorem impossible_list_mass {C : Type*} [Fintype C] (ps : List Wpt)
+              (X Y : C → ℝ) (R : ℤ) (cap : ℕ)
+              (hc : ∀ p ∈ ps, ∃ i, (X i-p.1)^2+(Y i-p.2.1)^2 ≤ (R : ℝ)^2)
+              (hb : ∀ i, wMass ps (X i) (Y i) R ≤ cap)
+              (gap : Fintype.card C * cap < total ps) : False := by
+            have hh : total ps ≤ Fintype.card C * cap :=
+              calc total ps ≤ ∑ i, wMass ps (X i) (Y i) R := total_le_of_cover ps X Y R hc
+                _ ≤ ∑ _ : C, cap := Finset.sum_le_sum (fun i _ => hb i)
+                _ = Fintype.card C * cap := by simp [Nat.mul_comm]
+            exact (not_lt_of_ge hh) gap
+
+          #print axioms impossible_list_mass
+
           #print axioms verify_sound
           #print axioms mini
           end N11Formalization.ClippedTree373
           LEAN
           timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o ClippedTree373.olean ClippedTree373.lean' | tee clipped.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' clipped.log; then exit 1; fi
-          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' clipped.log)" -eq 2
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' clipped.log)" -eq 3
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v ClippedTree373'
 
       - name: Check actual frozen ten-disk weight leaves
@@ -1158,6 +1193,56 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tenpilot.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' tenpilot.log)" -eq 4
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenFrozenPilot'
+
+
+      - name: Check a real clipped subtree of the ten-disk certificate
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          raw=json.loads(Path("ten-pilot.json").read_text())
+          P=raw["case"]["P"]; assert len(P)==379
+          codes=iter(raw["tree"]); nodes=[]
+          def read(box):
+              z=next(codes)
+              if z!="s":
+                  assert z in ("l","o")
+                  return (1,box,"Tree." + ("leaf" if z=="l" else "empty"))
+              a,b,c,d=box; x=(a+b)//2; y=(c+d)//2
+              kids=[read(k) for k in ((a,x,c,y),(a,x,y,d),(x,b,c,y),(x,b,y,d))]
+              out=(sum(k[0] for k in kids),box,f"(Tree.split ({x}) ({y}) " + " ".join(k[2] for k in kids)+")")
+              nodes.append(out)
+              return out
+          full=read((-13730000,13730000,-13730000,13730000))
+          assert next(codes,None) is None
+          n,box,src=min((x for x in nodes if 32<=x[0]<=72),key=lambda x:abs(x[0]-64))
+          points="["+",".join(f"({x},{y},{v})" for x,y,v in P)+"]"
+          b="⟨"+",".join(map(str,box))+"⟩"
+          code=f"""
+          import ClippedTree373
+          namespace N11Formalization.TenRealSubtree
+          open N11Formalization.ClippedTree373 N11Formalization.TenBoxes373
+          set_option maxRecDepth 16384
+          set_option maxHeartbeats 24000000
+          def ps : List Wpt := {points}
+          def cell : Box := {b}
+          def t : Tree := {src}
+          theorem verified : verify 6270000 13730000 3730000 101322229 t cell ps = true := by decide
+          theorem actual_subtree_bound : cell.Sound 6270000 13730000
+              (fun x y => wMass ps x y 3730000 ≤ 101322229) :=
+            verify_sound _ _ _ _ _ _ _ verified
+          #print axioms actual_subtree_bound
+          end N11Formalization.TenRealSubtree
+          """
+          Path("TenRealSubtree.lean").write_text(code)
+          print(f"Frozen subtree with {n} terminal boxes, {len(P)} starting weighted witnesses; bounds {box}")
+          PY
+          time timeout 210s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenRealSubtree.olean TenRealSubtree.lean' | tee tensub.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tensub.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' tensub.log)" -eq 1
+          time lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenRealSubtree'
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
