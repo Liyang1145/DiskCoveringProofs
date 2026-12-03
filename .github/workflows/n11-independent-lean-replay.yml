@@ -13,6 +13,11 @@ jobs:
   lean-kernel-replay:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -22,6 +27,7 @@ jobs:
       LEAN_NUM_THREADS: '1'
       LIFT_ONLY: ${{ contains(github.event.head_commit.message, '[lift-only]') }}
       RADIAL_ONLY: ${{ contains(github.event.head_commit.message, '[radial-only]') }}
+      TEN_WINDOW: ${{ matrix.window }}
       TEN_FULL: ${{ contains(github.event.head_commit.message, '[ten-full]') }}
       PORT_ONLY: ${{ contains(github.event.head_commit.message, '[port-only]') }}
     steps:
@@ -1515,22 +1521,38 @@ jobs:
           time lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenRealSubtree'
 
 
-      - name: Replay the complete upper ten-disk window
+      - name: Replay the selected complete ten-disk window
         if: env.TEN_FULL == 'true'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
-          tar -xOf ten-archive.tar.gz ten/595000-1190000.json > ten-full.json
+          case "$TEN_WINDOW" in
+            first) data=0-297500 ;;
+            middle) data=297500-595000 ;;
+            last) data=595000-1190000 ;;
+            *) exit 2 ;;
+          esac
+          tar -xOf ten-archive.tar.gz "ten/$data.json" > ten-full.json
           python3 - <<'PY'
           import json
           from pathlib import Path
+          import os
           r=json.loads(Path("ten-full.json").read_text())
           c=r["case"]; pts=c["P"]; R=c["R"]; S=c["S"]; cap=r["stats"]["worst_cap"]; L=S-R; U=S+R
           lo,hi,_,_=c["E"]
-          assert (lo,hi,S,R,len(pts),cap)==(595000,1190000,10000000,3730000,233,101738619)
+          mode=os.environ["TEN_WINDOW"]
+          expected={
+              "first":(0,297500,379,101322229,11392),
+              "middle":(297500,595000,240,100739647,8608),
+              "last":(595000,1190000,233,101738619,7348),
+          }
+          assert (S,R)==(10000000,3730000)
+          left,right,n,y,m=expected[mode]
+          assert (lo,hi,len(pts),cap)==(left,right,n,y)
+          prefix="Ten"+mode.title()
           assert c["E"]==c["F"] and c["nouter"]==10
           symbols=iter(r["tree"]); root=(-U,U,-U,U); mod=[]
-          ns="N11Formalization.TenLastWindow"
+          ns=f"N11Formalization.{prefix}Window"
           header=f"open N11Formalization.TenBoxes373 N11Formalization.ClippedTree373 N11Formalization.TenWindow373\nnamespace {ns}\nset_option maxRecDepth 16384\nset_option maxHeartbeats 60000000\n"
           def write(name,imports,body):
               Path(name+".lean").write_text("".join(f"import {m}\n" for m in imports)+header+body+f"\nend {ns}\n")
@@ -1546,9 +1568,9 @@ jobs:
               expr=f"(Tree.split ({x}) ({y}) " + " ".join(q[2] for q in children) + ")"
               return (sum(q[0] for q in children),b,expr,(x,y,children))
           tree=read(root)
-          assert next(symbols,None) is None and tree[0]==7348
+          assert next(symbols,None) is None and tree[0]==m
           pl="["+",".join(f"({x},{y},{v})" for x,y,v in pts)+"]"
-          write("TenLastData",["TenWindow373"],f"""
+          write(prefix+"Data",["TenWindow373"],f"""
           def ps : List Wpt := {pl}
           def Within (x y : ℝ) : Prop := wMass ps x y {R} ≤ {cap}
           theorem witness_valid : ps.all (witnessOK {S} {R} {lo} {hi}) = true := by decide +kernel
@@ -1560,9 +1582,9 @@ jobs:
           def shard(t):
               count,b,expr,node=t
               if count<=128:
-                  i=len(leaves); name=f"TenLastBlock{i:03d}"; th=f"block{i:03d}"
+                  i=len(leaves); name=f"{prefix}Block{i:03d}"; th=f"block{i:03d}"
                   leaves.append((i,count,name))
-                  write(name,["TenLastData"],f"""
+                  write(name,[prefix+"Data"],f"""
           def tree{i:03d} : Tree := {expr}
           theorem ok{i:03d} : verify {L} {U} {R} {cap} tree{i:03d} {box(b)} ps = true := by decide +kernel
           theorem {th} : {target(b)} := verify_sound _ _ _ _ _ _ _ ok{i:03d}
@@ -1574,9 +1596,9 @@ jobs:
               joins.append(f"theorem {name} : {target(b)} := split_sound {box(b)} ({x}) ({y}) {L} {U} Within "+" ".join(ths)+"\n")
               return name
           rt=shard(tree)
-          assert sum(k for _,k,_ in leaves)==7348
-          write("TenLastWindow", [name for _,_,name in leaves], "".join(joins)+f"""
-          theorem last_window_no_cover
+          assert sum(k for _,k,_ in leaves)==m
+          write(prefix+"Window", [name for _,_,name in leaves]+["TenSimilarity373"], "".join(joins)+f"""
+          theorem window_no_cover
               (X Y : Fin 10 → ℝ) (e : ℝ) (he₁ : ({lo}:ℝ) ≤ e) (he₂ : e ≤ ({hi}:ℝ))
               (hcent : ∀ i, ({box(root)} : Box).In (X i) (Y i) ∧
                 ({L}:ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ ({U}:ℝ)^2)
@@ -1585,25 +1607,39 @@ jobs:
             apply ten_window_impossible {S} {R} {lo} {hi} ps ({box(root)} : Box) {cap} witness_valid {rt} weight_gap X Y e
             · simpa using he₁
             · simpa using he₂
-            · norm_num at ⊢
+            · norm_num at hcent ⊢
               exact hcent
             · simpa using cover
-          #print axioms last_window_no_cover
+
+          theorem scaled_window_impossible (X Y : Fin 10 → ℝ) (e : ℝ)
+              (h : N11Formalization.TenSimilarity373.ScaledTen X Y e)
+              (hl : ({lo}:ℝ) ≤ e) (hu : e ≤ ({hi}:ℝ)) : False :=
+            window_no_cover X Y e hl hu h.1 h.2
+          #print axioms scaled_window_impossible
           """)
           Path("ten-window-modules").write_text("\n".join(mod)+"\n")
-          print(f"Weighted last interval: {len(leaves)} blocks, 7348 terminal boxes")
+          print(f"Weighted interval {mode}: {len(leaves)} blocks, {m} terminal boxes")
 
           PY
           while read -r mod; do
             timeout 420s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" > "$mod.log" || { tail -80 "$mod.log"; exit 1; }
             if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
-            if [ "$mod" = TenLastWindow ]; then
+            if [[ "$mod" == *Window ]]; then
               cat "$mod.log"
               test "$(grep -c 'depends on axioms' "$mod.log")" -eq 1
             fi
             timeout 240s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
             echo "$mod: kernel replay passed" | tee -a "$GITHUB_STEP_SUMMARY"
           done < ten-window-modules
+
+      - name: Preserve compiled certificate modules
+        if: always() && env.TEN_FULL == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ten-window-${{ matrix.window }}-kernel-modules
+          path: ${{ runner.temp }}/n11/project/*.olean
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
