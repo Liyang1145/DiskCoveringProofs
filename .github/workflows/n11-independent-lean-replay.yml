@@ -3047,7 +3047,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartLogic373'
 
       - name: Verify polar coordinates, shell selection and core pair constraints
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-polar]') || contains(github.event.head_commit.message, '[nine-ring-bridge]')) }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-polar]') || contains(github.event.head_commit.message, '[nine-ring-bridge]') || contains(github.event.head_commit.message, '[nine-low-geometry]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3198,7 +3198,7 @@ jobs:
           timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3551,7 +3551,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineSimilarity373'
 
       - name: Bridge scaled nine-disk coverage to a Fourier ring contradiction
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-ring-bridge]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-ring-bridge]') || contains(github.event.head_commit.message, '[nine-low-geometry]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3662,11 +3662,116 @@ jobs:
           test "$(grep -c 'depends on axioms' nineringbridge.log)" -eq 4
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRingBridge373'
 
+      - name: Verify radial intervals and oriented core-pair bounds for low offset
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-low-geometry]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineLowGeometry373.lean <<'LEAN'
+          import NineRingBridge373
+          
+          namespace N11Formalization.NineLowGeometry373
+          open NineChartLogic373 NineChartCombine373 NinePolar373 NineRingBridge373
+          open NineFourierBins373
+          
+          theorem outer_radial {e u v : ℝ} (q : State e u v) (j : Fin 9)
+              (m : ℝ) (hm : 0 ≤ m) (he : m^2 = (cx q (.inl j))^2+(cy q (.inl j))^2)
+              (unit : (q.X j)^2+(q.Y j)^2 ≤ (10000000:ℝ)^2) :
+              (627/1000:ℝ) ≤ m ∧ m ≤ 1 := by
+            have hscaled : (10000000:ℝ)^2*m^2 = (q.X j)^2+(q.Y j)^2 := by
+              rw [he]
+              simp only [cx,cy]
+              ring
+            have hlo : (627/1000:ℝ)^2 ≤ m^2 := by
+              nlinarith only [hscaled,(q.outer j).2.1]
+            have hhi : m^2 ≤ (1:ℝ)^2 := by
+              nlinarith only [hscaled,unit]
+            exact ⟨le_of_squares hm hlo,le_of_squares (by norm_num) hhi⟩
+          
+          theorem inner_radial {e u v : ℝ} (q : State e u v)
+              (m : ℝ) (hm : 0 ≤ m) (he : m^2 = (cx q (.inr true))^2+(cy q (.inr true))^2) :
+              e/10000000 ≤ m ∧ m ≤ 627/1000 := by
+            have hscaled : (10000000:ℝ)^2*m^2 = u^2+v^2 := by
+              rw [he]
+              simp only [cx,cy]
+              ring
+            have hlo : (e/10000000)^2 ≤ m^2 := by
+              nlinarith only [q.nearest,hscaled]
+            have hhi : m^2 ≤ (627/1000:ℝ)^2 := by
+              nlinarith only [q.inner,hscaled]
+            exact ⟨le_of_squares hm hlo,le_of_squares (by norm_num) hhi⟩
+          
+          /-- A core pair with a known lower bound for the first hub's offset restricts the second hub. -/
+          theorem inner_pair_necessary {e u v : ℝ} (q : State e u v)
+              (x y E l m d : ℝ) (hE : E ≤ e/10000000) (hx : x ≤ E)
+              (hcore : x^2+y^2 < (254/1000:ℝ)^2) (hp : (373/1000:ℝ)^2 < (E-x)^2+y^2)
+              (hk : x^2+y^2 ≤ (373/1000:ℝ)^2) (hl : 0 < l) (hlm : l ≤ m)
+              (hu : m*Real.cos d = cx q (.inr true))
+              (hv : m*Real.sin d = cy q (.inr true)) :
+              (l+(x^2+y^2-(373/1000:ℝ)^2)/l)/2 ≤ x*Real.cos d-y*|Real.sin d| := by
+            let S : ℝ := 10000000
+            have hmiss : (3730000:ℝ)^2 < (e-S*x)^2+(S*y)^2 := by
+              have hh : 0 ≤ (e-S*x)-(S*(E-x)) := by dsimp [S]; linarith only [hE]
+              have hh' : 0 ≤ (e-S*x)+(S*(E-x)) := by dsimp [S]; linarith only [hE,hx]
+              have hh'' := mul_nonneg hh hh'
+              dsimp [S] at hh'' ⊢
+              nlinarith only [hh'',hp]
+            have hc : (S*x)^2+(S*y)^2 < ((10000000:ℝ)-2*3730000)^2 := by
+              dsimp [S]; nlinarith only [hcore]
+            have cov (a b : ℝ) (h : a^2+b^2 ≤ (10000000:ℝ)^2) :
+                (e-a)^2+b^2 ≤ (3730000:ℝ)^2 ∨ (u-a)^2+(v-b)^2 ≤ (3730000:ℝ)^2 ∨
+                  ∃ i, (q.X i-a)^2+(q.Y i-b)^2 ≤ (3730000:ℝ)^2 := by
+              simpa only [zero_sub, neg_sq] using q.cover a b h
+            obtain ⟨hu',hd'⟩ := pair_hits 10000000 3730000 e (S*x) (S*y) u v q.X q.Y
+              (by norm_num) (by norm_num) hc hmiss
+              (by intro i; simpa only [show (10000000:ℝ)-3730000=6270000 by norm_num] using (q.outer i).2.1) cov
+            apply pair_threshold l m x y d (373/1000) hl hlm (by linarith only [hk])
+            · rw [hu,hv]
+              simp only [cx,cy]
+              dsimp [S] at hu'
+              nlinarith only [hu']
+            · rw [hu,hv]
+              simp only [cx,cy]
+              dsimp [S] at hd'
+              nlinarith only [hd']
+          
+          theorem cap_from_pair (l x y d r z b : ℝ) (hy : 0 ≤ y)
+              (hz : z < 1) (hb : 0 ≤ b) (hb' : b^2 ≤ 1-z^2)
+              (h₁ : x < (l+(x^2+y^2-r^2)/l)/2)
+              (h₂ : x*z-y*b < (l+(x^2+y^2-r^2)/l)/2)
+              (need : (l+(x^2+y^2-r^2)/l)/2 ≤ x*Real.cos d-y*|Real.sin d|) :
+              Real.cos d ≤ z := by
+            apply orientation_cap z (Real.cos d) (Real.sin d) b x y _ (Real.cos_le_one _) hz hb hb' _ hy h₁ h₂ need
+            linarith only [Real.sin_sq_add_cos_sq d]
+          
+          theorem impossible_pair_shell (l x y d r : ℝ) (hy : 0 ≤ y)
+              (hc : |x| < (l+(x^2+y^2-r^2)/l)/2)
+              (need : (l+(x^2+y^2-r^2)/l)/2 ≤ x*Real.cos d-y*|Real.sin d|) : False := by
+            have hh := mul_nonneg hy (abs_nonneg (Real.sin d))
+            have hcos : |Real.cos d| ≤ 1 := abs_le.mpr ⟨Real.neg_one_le_cos _,Real.cos_le_one _⟩
+            have hu : x*Real.cos d ≤ |x| := calc
+              _ ≤ |x*Real.cos d| := le_abs_self _
+              _ = |x|*|Real.cos d| := abs_mul _ _
+              _ ≤ |x| := by simpa only [mul_one] using mul_le_mul_of_nonneg_left hcos (abs_nonneg x)
+            linarith only [hc,need,hh,hu]
+          
+          #print axioms outer_radial
+          #print axioms inner_radial
+          #print axioms inner_pair_necessary
+          #print axioms cap_from_pair
+          #print axioms impossible_pair_shell
+          end N11Formalization.NineLowGeometry373
+          LEAN
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineLowGeometry373.olean NineLowGeometry373.lean' | tee ninelowgeom.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninelowgeom.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninelowgeom.log)" -eq 5
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineLowGeometry373'
+
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
