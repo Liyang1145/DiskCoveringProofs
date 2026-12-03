@@ -2065,6 +2065,85 @@ jobs:
           test "$(grep -c 'depends on axioms' ninegeom.log)" -eq 2
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierGeometry373'
 
+      - name: Prove the Fourier coefficient rounding budget
+        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineRounding373.lean <<'LEAN'
+          import NineFourierGeometry373
+          namespace N11Formalization.NineRounding373
+          open NineFourierGeometry373
+
+          theorem abs_mul_error (u v u' v' ε : ℝ) (hu : |u| ≤ 1) (hv' : |v'| ≤ 1)
+              (he0 : 0 ≤ ε) (hu' : |u-u'| ≤ ε) (hv : |v-v'| ≤ ε) :
+              |u*v-u'*v'| ≤ 2*ε := by
+            have h1 : |u*(v-v')| ≤ ε := by
+              rw [abs_mul]
+              simpa only [one_mul] using
+                mul_le_mul hu hv (abs_nonneg _) (show 0 ≤ (1:ℝ) by norm_num)
+            have h2 : |(u-u')*v'| ≤ ε := by
+              rw [abs_mul]
+              simpa only [mul_one] using mul_le_mul hu' hv' (abs_nonneg _) he0
+            have h := abs_add_le (u*(v-v')) ((u-u')*v')
+            rw [show u*(v-v')+(u-u')*v'=u*v-u'*v' by ring] at h
+            linarith only [h,h1,h2]
+
+          theorem abs_second_harmonic (z : ℝ) (hz : |z| ≤ 1) : |2*z^2-1| ≤ 1 := by
+            have hh := abs_le.mp hz
+            have hp := mul_nonneg (sub_nonneg.mpr hh.2) (show 0 ≤ 1+z by linarith only [hh.1])
+            exact abs_le.mpr ⟨by nlinarith only [sq_nonneg z], by nlinarith only [hp]⟩
+
+          theorem rounded_arc_upper (A B C d δ angleUp sp cp sc ε : ℝ)
+              (hA : 0 ≤ A) (he0 : 0 ≤ ε) (hδ : δ ≤ angleUp)
+              (hs : |Real.sin δ-sp| ≤ ε) (hc : |Real.cos δ-cp| ≤ ε)
+              (hcp : |cp| ≤ 1) (hfloor : |sp*cp-sc| ≤ ε) :
+              arcContribution A B C d δ ≤
+              A*angleUp+(|B|+4*|C|)*ε + (B*sp)*Real.cos d +
+                (C*sc)*(2*(Real.cos d)^2-1) := by
+            let z := Real.cos d
+            let w := 2*z^2-1
+            have hz : |z| ≤ 1 := Real.abs_cos_le_one d
+            have hw : |w| ≤ 1 := abs_second_harmonic z hz
+            have hsc : |Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
+              have hm := abs_mul_error (Real.sin δ) (Real.cos δ) sp cp ε
+                (Real.abs_sin_le_one δ) hcp he0 hs hc
+              have ht := abs_add_le (Real.sin δ*Real.cos δ-sp*cp) (sp*cp-sc)
+              rw [show Real.sin δ*Real.cos δ-sp*cp+(sp*cp-sc)=Real.sin δ*Real.cos δ-sc by ring] at ht
+              linarith only [hm, ht, hfloor]
+            have hb : B*z*(Real.sin δ-sp) ≤ |B|*ε := by
+              refine (le_abs_self _).trans ?_
+              rw [abs_mul, abs_mul]
+              have ht : |z|*|Real.sin δ-sp| ≤ ε := by
+                simpa only [one_mul] using mul_le_mul hz hs (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
+              rw [mul_assoc]
+              exact mul_le_mul_of_nonneg_left ht (abs_nonneg B)
+            have hc' : C*w*(Real.sin δ*Real.cos δ-sc) ≤ |C|*(3*ε) := by
+              refine (le_abs_self _).trans ?_
+              rw [abs_mul, abs_mul]
+              have ht : |w|*|Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
+                simpa only [one_mul] using mul_le_mul hw hsc (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
+              rw [mul_assoc]
+              exact mul_le_mul_of_nonneg_left ht (abs_nonneg C)
+            have ha := mul_le_mul_of_nonneg_left hδ hA
+            have he := mul_nonneg (abs_nonneg C) he0
+            unfold arcContribution
+            dsimp only [z,w] at hb hc'
+            nlinarith only [hb,hc',ha,he]
+
+          theorem upper_cos_from_rounding (δ cp ε : ℝ) (h : |Real.cos δ-cp| ≤ ε) :
+              Real.cos δ ≤ min 1 (cp+ε) := by
+            exact le_min (Real.cos_le_one _) (by linarith only [(abs_le.mp h).2])
+
+          #print axioms rounded_arc_upper
+          #print axioms upper_cos_from_rounding
+          end N11Formalization.NineRounding373
+          LEAN
+          timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineRounding373.olean NineRounding373.lean' | tee ninerounding.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninerounding.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninerounding.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRounding373'
+
       - name: Kernel-check trigonometric enclosures used by the Fourier certificate
         if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
         run: |
@@ -2325,6 +2404,102 @@ jobs:
           timeout 240s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineTrigPilot373.olean NineTrigPilot373.lean' | tee ninepilot.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninepilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrigPilot373'
+
+      - name: Test batched rational checks for frozen angle codes
+        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineTrigBatch373.lean <<'LEAN'
+          import NineTrig373
+          namespace N11Formalization.NineTrigBatch373
+          open NineTrig373
+
+          def polyQ (sine : Bool) (n : ℕ) (t : ℚ) : ℚ :=
+            ∑ k ∈ Finset.range (n+1),
+              if k % 2 = (if sine then 1 else 0) then
+                (-1:ℚ)^(k/2)*t^k/(k.factorial:ℚ)
+              else 0
+
+          theorem cast_polyQ (sine : Bool) (n : ℕ) (t : ℚ) :
+              (↑(polyQ sine n t):ℝ) = polynomial sine n (t:ℝ) := by
+            unfold polyQ polynomial
+            rw [Rat.cast_sum]
+            apply Finset.sum_congr rfl
+            intro k _
+            split_ifs <;> push_cast <;> rfl
+
+          structure AngleRow where
+            a : ℕ
+            s : ℤ
+            c : ℤ
+
+          def AngleRow.t (x : AngleRow) : ℚ := (x.a:ℚ)/50000
+          def AngleRow.sq (x : AngleRow) : ℚ := (x.s:ℚ)/1000000000
+          def AngleRow.cq (x : AngleRow) : ℚ := (x.c:ℚ)/1000000000
+
+          def rowValid (x : AngleRow) : Bool :=
+            decide (0 < x.t ∧ x.t ≤ 3141592653/1000000000 ∧
+              |polyQ true 30 x.t-x.sq|+x.t^31/(Nat.factorial 31:ℚ) ≤ 1/1000000000 ∧
+              |polyQ false 29 x.t-x.cq|+x.t^30/(Nat.factorial 30:ℚ) ≤ 1/1000000000)
+
+          def RowSound (x : AngleRow) : Prop :=
+            (0:ℝ) < (x.t:ℝ) ∧ (x.t:ℝ) < Real.pi ∧
+              |Real.sin (x.t:ℝ)-(x.sq:ℝ)| ≤ 1/1000000000 ∧
+              |Real.cos (x.t:ℝ)-(x.cq:ℝ)| ≤ 1/1000000000
+
+          theorem rowValid_sound (x : AngleRow) (h : rowValid x = true) : RowSound x := by
+            unfold rowValid at h
+            obtain ⟨h0,hπ,hs,hc⟩ := of_decide_eq_true h
+            have ht : (0:ℝ) < (x.t:ℝ) := by exact_mod_cast h0
+            have htp : (x.t:ℝ) ≤ (3141592653:ℝ)/1000000000 := by exact_mod_cast hπ
+            refine ⟨ht, htp.trans_lt pi_bracket.1, rounded_sin _ _ ht ?_, rounded_cos _ _ ht ?_⟩
+            · have hr : ((|(polyQ true 30 x.t)-x.sq|+x.t^31/(Nat.factorial 31:ℚ):ℚ):ℝ)
+                  ≤ ((1/1000000000:ℚ):ℝ) := by exact_mod_cast hs
+              push_cast [cast_polyQ] at hr
+              exact hr
+            · have hr : ((|(polyQ false 29 x.t)-x.cq|+x.t^30/(Nat.factorial 30:ℚ):ℚ):ℝ)
+                  ≤ ((1/1000000000:ℚ):ℝ) := by exact_mod_cast hc
+              push_cast [cast_polyQ] at hr
+              exact hr
+
+          theorem batch_sound (xs : List AngleRow) (h : xs.all rowValid = true) :
+              ∀ x ∈ xs, RowSound x := by
+            intro x hx
+            exact rowValid_sound x ((List.all_eq_true.mp h) x hx)
+
+          #print axioms batch_sound
+          end N11Formalization.NineTrigBatch373
+          LEAN
+          timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineTrigBatch373.olean NineTrigBatch373.lean' | tee ninebatch.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninebatch.log; then exit 1; fi
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = Path("nine-fourier-input")
+          sys.path.insert(0, str(data))
+          from fourier import trig
+          codes = set()
+          for p in sorted((data / "fourier").glob("*.json")):
+              value = json.loads(p.read_bytes())
+              codes.update(a for group in value["cells"] for row in group if len(row) == 3 for a in row[2] if a > 0)
+          codes = sorted(codes)
+          assert len(codes) >= 512
+          with open("NineTrigBatchPilot373.lean","w") as f:
+              print("import NineTrigBatch373\nnamespace N11Formalization.NineTrigBatchPilot373\nopen NineTrigBatch373", file=f)
+              print("set_option maxRecDepth 20000\nset_option maxHeartbeats 0", file=f)
+              print("def frozen : List AngleRow := [", file=f)
+              for i in range(64):
+                  a = codes[i*(len(codes)-1)//63]
+                  ss, co = trig(a)
+                  print(f"  ⟨{a}, ({ss}), ({co})⟩" + ("," if i<63 else "]"), file=f)
+              print("theorem verified : frozen.all rowValid = true := by decide +kernel", file=f)
+              print("theorem actual : ∀ x ∈ frozen, RowSound x := batch_sound frozen verified", file=f)
+              print("#print axioms actual\nend N11Formalization.NineTrigBatchPilot373", file=f)
+          PY
+          timeout 190s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineTrigBatchPilot373.olean NineTrigBatchPilot373.lean' | tee ninebatchpilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninebatchpilot.log; then exit 1; fi
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrigBatchPilot373'
 
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
