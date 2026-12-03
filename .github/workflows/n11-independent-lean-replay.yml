@@ -21,6 +21,7 @@ jobs:
       MATHLIB_REV: 0df444a360eaa60ab8c11dca51a86af692955474
       LEAN_NUM_THREADS: '1'
       LIFT_ONLY: ${{ contains(github.event.head_commit.message, '[lift-only]') }}
+      RADIAL_ONLY: ${{ contains(github.event.head_commit.message, '[radial-only]') }}
       PORT_ONLY: ${{ contains(github.event.head_commit.message, '[port-only]') }}
     steps:
       - name: Fetch and check frozen Lean replay assets
@@ -434,6 +435,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterLift'
 
       - name: Prove eight disks cannot cover the concrete unit boundary
+        if: env.RADIAL_ONLY != 'true'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -585,6 +587,7 @@ jobs:
           cd "$RUNNER_TEMP/n11/project"
           cat > RadialReduction373.lean <<'LEAN'
           import Mathlib
+          import PerimeterBridge
           namespace N11Formalization.RadialReduction373
 
           theorem project_outside_nonexpanding (px py ux uy d : ℝ)
@@ -623,15 +626,118 @@ jobs:
             have hpos := mul_pos (sub_pos.mpr ht2) (show 0 < t+e+r by linarith only [ht2, hr])
             nlinarith only [h, hpos]
 
+
+          def Covers11 (cx cy : Fin 11 → ℝ) (r : ℝ) : Prop :=
+            ∀ px py : ℝ, px^2 + py^2 ≤ 1 → ∃ i, (px-cx i)^2 + (py-cy i)^2 ≤ r^2
+
+          theorem project_center (x y : ℝ) :
+              ∃ X Y : ℝ, X^2 + Y^2 ≤ 1 ∧
+                ∀ px py : ℝ, px^2 + py^2 ≤ 1 →
+                  (px-X)^2 + (py-Y)^2 ≤ (px-x)^2 + (py-y)^2 := by
+            by_cases inside : x^2 + y^2 ≤ 1
+            · exact ⟨x, y, inside, fun _ _ _ => le_rfl⟩
+            · let d := Real.sqrt (x^2 + y^2)
+              have hd0 : 0 ≤ d := Real.sqrt_nonneg _
+              have hdsq : d^2 = x^2 + y^2 := Real.sq_sqrt (by positivity)
+              have hd : 1 ≤ d := by
+                by_contra! hs
+                have hlt := mul_pos (sub_pos.mpr hs) (show 0 < 1+d by linarith only [hd0])
+                exact inside (by nlinarith only [hlt, hdsq])
+              have hne : d ≠ 0 := by linarith only [hd]
+              have hu : (x/d)^2 + (y/d)^2 = 1 := by
+                rw [div_pow, div_pow, ← add_div, ← hdsq, div_self (pow_ne_zero 2 hne)]
+              refine ⟨x/d, y/d, hu.le, ?_⟩
+              intro px py hp
+              have hx : d*(x/d) = x := by field_simp [hne]
+              have hy : d*(y/d) = y := by field_simp [hne]
+              simpa only [hx, hy] using project_outside_nonexpanding px py (x/d) (y/d) d hp hu hd
+
+          theorem normalize_cover (cx cy : Fin 11 → ℝ) (r : ℝ)
+              (cover : Covers11 cx cy r) :
+              ∃ X Y : Fin 11 → ℝ,
+                (∀ i, (X i)^2 + (Y i)^2 ≤ 1) ∧ Covers11 X Y r := by
+            classical
+            choose X Y hb hn using fun i => project_center (cx i) (cy i)
+            refine ⟨X, Y, hb, ?_⟩
+            intro px py hp
+            obtain ⟨i, hi⟩ := cover px py hp
+            exact ⟨i, (hn i px py hp).trans hi⟩
+
+          def Touch (cx cy : Fin 11 → ℝ) (r : ℝ) (i : Fin 11) : Prop :=
+            ∃ px py : ℝ, px^2 + py^2 = 1 ∧ (px-cx i)^2 + (py-cy i)^2 ≤ r^2
+
+          noncomputable def outerSet (cx cy : Fin 11 → ℝ) (r : ℝ) : Finset (Fin 11) := by
+            classical
+            exact Finset.univ.filter (Touch cx cy r)
+
+          theorem mem_outerSet (cx cy : Fin 11 → ℝ) (r : ℝ) (i : Fin 11) :
+              i ∈ outerSet cx cy r ↔ Touch cx cy r i := by
+            classical
+            simp [outerSet]
+
+          theorem outer_card_le_ten (cx cy : Fin 11 → ℝ) (r : ℝ)
+              (hr : 0 ≤ r) (hr' : r ≤ 19/50) (cover : Covers11 cx cy r) :
+              (outerSet cx cy r).card ≤ 10 := by
+            classical
+            obtain ⟨i, hi⟩ := cover 0 0 (by norm_num)
+            have hnot : i ∉ outerSet cx cy r := by
+              intro hm
+              obtain ⟨px, py, hp, hh⟩ := (mem_outerSet cx cy r i).mp hm
+              have hsep : ((2 : ℝ)*(19/50))^2 < (0-px)^2 + (0-py)^2 := by
+                nlinarith only [hp]
+              exact N11Formalization.PerimeterBridge.separated_not_both_hit
+                0 0 px py (cx i) (cy i) r hr hr' hsep hi hh
+            have sub : outerSet cx cy r ⊆ Finset.univ.erase i := by
+              intro j hj
+              exact Finset.mem_erase.mpr ⟨fun h => hnot (h ▸ hj), Finset.mem_univ j⟩
+            have cardErase : (Finset.univ.erase i).card = 10 := by
+              rw [Finset.card_erase_of_mem (Finset.mem_univ i)]
+              decide
+            exact (Finset.card_le_card sub).trans (le_of_eq cardErase)
+
+          theorem outer_card_ge_nine (cx cy : Fin 11 → ℝ) (r : ℝ)
+              (cover : Covers11 cx cy r)
+              (noEight : ∀ x y : Fin 8 → ℝ,
+                ¬ (∀ px py : ℝ, px^2 + py^2 = 1 → ∃ i, (px-x i)^2 + (py-y i)^2 ≤ r^2)) :
+              9 ≤ (outerSet cx cy r).card := by
+            classical
+            by_contra! h
+            let s := outerSet cx cy r
+            let e : s ≃ Fin (Fintype.card s) := Fintype.equivFin s
+            have hn : Fintype.card s ≤ 8 := by
+              rw [Fintype.card_coe]
+              change s.card < 9 at h
+              omega
+            let lift (i : Fin 8) : Fin 11 :=
+              if hi : i.val < Fintype.card s then (e.symm ⟨i.val, hi⟩).val else 0
+            apply noEight (fun i => cx (lift i)) (fun i => cy (lift i))
+            intro px py hp
+            obtain ⟨j, hj⟩ := cover px py hp.le
+            have hjm : j ∈ s := (mem_outerSet cx cy r j).mpr ⟨px, py, hp, hj⟩
+            let k := e ⟨j, hjm⟩
+            let i : Fin 8 := ⟨k.val, lt_of_lt_of_le k.isLt hn⟩
+            refine ⟨i, ?_⟩
+            have hl : lift i = j := by
+              change (if hi : k.val < Fintype.card s then (e.symm ⟨k.val, hi⟩).val else 0) = j
+              rw [dif_pos k.isLt]
+              change (e.symm (e ⟨j, hjm⟩)).val = j
+              rw [e.symm_apply_apply]
+            rw [hl]
+            exact hj
+
+          #print axioms normalize_cover
+          #print axioms outer_card_le_ten
+          #print axioms outer_card_ge_nine
+
           #print axioms project_outside_nonexpanding
           #print axioms boundary_center_norm
           #print axioms outside_cannot_hit_inner
           #print axioms ten_outer_hub_offset
           end N11Formalization.RadialReduction373
           LEAN
-          timeout 100s lake env lean -j1 -o RadialReduction373.olean RadialReduction373.lean | tee radial.log
+          timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o RadialReduction373.olean RadialReduction373.lean' | tee radial.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' radial.log; then exit 1; fi
-          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' radial.log)" -eq 4
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' radial.log)" -eq 7
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v RadialReduction373'
 
       - name: Compile 884 modules serially and check the kernel
