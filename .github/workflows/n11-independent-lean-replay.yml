@@ -159,12 +159,42 @@ jobs:
           #print axioms box_distance_lower_bound
           #print axioms split_four_sound
           #print axioms box_hit_mass_le
+          
+          /-- A finite set of integer lifts of diameter at most w contains at most w+1 indices. -/
+          theorem card_le_of_integer_span (s : Finset ℤ) (w : ℕ)
+              (span : ∀ i ∈ s, ∀ j ∈ s, j - i ≤ (w : ℤ)) :
+              s.card ≤ w + 1 := by
+            by_cases hs : s.Nonempty
+            · let m := s.min' hs
+              have hm : m ∈ s := Finset.min'_mem s hs
+              have sub : s ⊆ Finset.Icc m (m + (w : ℤ)) := by
+                intro j hj
+                apply Finset.mem_Icc.mpr
+                refine ⟨Finset.min'_le s j hj, ?_⟩
+                have t := span m hm j hj
+                omega
+              calc
+                s.card ≤ (Finset.Icc m (m + (w : ℤ))).card := Finset.card_le_card sub
+                _ = w + 1 := by rw [Int.card_Icc]; omega
+            · have e : s = ∅ := Finset.not_nonempty_iff_eq_empty.mp hs
+              simp [e]
+          
+          /-- Geometry reduces boundary coverage to at most 32 sampled witnesses per disk;
+              eight disks cannot cover the 257 witnesses. -/
+          theorem eight_disks_fail
+              (hit : Fin 257 → Fin 8 → Prop) [∀ w c, Decidable (hit w c)]
+              (hcap : ∀ c, (∑ w, if hit w c then (1 : ℕ) else 0) ≤ 32) :
+              ¬ (∀ w, ∃ c, hit w c) := by
+            exact impossible_of_weighted_cap hit (fun _ => 1) 32 hcap (by decide)
+          
+          #print axioms card_le_of_integer_span
+          #print axioms eight_disks_fail
           end N11Formalization.WeightedCapacity373
           LEAN
           lake env lean -j1 -o WeightedCapacity373.olean WeightedCapacity373.lean | tee weighted.log
-          ! grep -E 'sorryAx|Lean\.ofReduce|native_decide' weighted.log
-          test "$(grep -c 'depends on axioms' weighted.log)" -eq 4
-          lake env leanchecker -v WeightedCapacity373
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' weighted.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' weighted.log)" -eq 6
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v WeightedCapacity373'
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
