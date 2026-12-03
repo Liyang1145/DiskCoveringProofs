@@ -4103,13 +4103,13 @@ jobs:
         with:
           pattern: nine-chart-high-high-?
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || contains(github.event.head_commit.message, '[nine-w5]') && 47174468802 || contains(github.event.head_commit.message, '[nine-w4]') && 47182978059 || contains(github.event.head_commit.message, '[nine-w2]') && 47186007056 || 0 }}
+          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || contains(github.event.head_commit.message, '[nine-w5]') && 47174468802 || contains(github.event.head_commit.message, '[nine-w4]') && 47182978059 || contains(github.event.head_commit.message, '[nine-w2]') && 47186007056 || contains(github.event.head_commit.message, '[nine-w3]') && 47186111107 || 0 }}
           github-token: ${{ github.token }}
 
       - name: Join and independently replay the full high-window theorem
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
         env:
-          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w2]') && '2' || '0' }}
+          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w2]') && '2' || contains(github.event.head_commit.message, '[nine-w3]') && '3' || '0' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -4297,6 +4297,18 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninew0join.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninew0join.log)" -eq 1
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$modulus"
+
+      - name: Preserve the independently checked complete low interval
+        if: ${{ success() && (contains(github.event.head_commit.message, '[nine-low-join]') || contains(github.event.head_commit.message, '[nine-low-join1]')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-low-complete-w${{ contains(github.event.head_commit.message, '[nine-low-join1]') && '1' || '0' }}
+          path: |
+            ${{ runner.temp }}/n11/project/NineLow*Complete373.lean
+            ${{ runner.temp }}/n11/project/NineLow*Complete373.olean
+            ${{ runner.temp }}/n11/project/ninew0join.log
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
