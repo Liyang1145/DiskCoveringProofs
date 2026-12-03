@@ -3548,7 +3548,7 @@ jobs:
               have hz := hrot i
               rw [hiXY.1, hiXY.2] at hz
               nlinarith only [hz,hi]
-            have q : State e (X j) (Y j) := by
+            let q : State e (X j) (Y j) := by
               refine ⟨X ∘ en,Y ∘ en,?_,?_,?_,?_⟩
               · have h := mul_le_mul_of_nonneg_left hn (show 0 ≤ (10000000:ℝ)^2 by positivity)
                 rw [←hrot i,←hrot j,hiXY.1,hiXY.2] at h
