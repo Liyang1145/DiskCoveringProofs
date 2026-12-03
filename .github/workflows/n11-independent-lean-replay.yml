@@ -3238,7 +3238,7 @@ jobs:
           timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3823,11 +3823,78 @@ jobs:
           test "$(grep -c 'depends on axioms' ninelowgeom.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineLowGeometry373'
 
+      - name: Verify the low-offset shell and ring ledger composition
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-low-glue]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineLowGlue373.lean <<'LEAN'
+          import NineLowGeometry373
+          
+          namespace N11Formalization.NineLowGlue373
+          open NineChartCombine373 NineRingBridge373 NineLowGeometry373 NineFourierGeometry373
+          open scoped BigOperators
+          
+          def RowResult {κ : Type*} [Fintype κ] (s A B C : κ → ℝ) (m d cap : ℝ) : Prop :=
+            ∃ δ : κ → ℝ, (∀ k, 0 ≤ δ k ∧ δ k ≤ Real.pi ∧
+              (δ k = Real.pi ∨ 2*m*s k*Real.cos (δ k) ≤ m^2+(s k)^2-(373/1000:ℝ)^2)) ∧
+              (∑ k, arcContribution (A k) (B k) (C k) d (δ k)) ≤ cap
+          
+          theorem join_rows {P : ℝ → Prop} {lo mid hi : ℝ}
+              (h₁ : ∀ m, lo ≤ m → m ≤ mid → P m)
+              (h₂ : ∀ m, mid ≤ m → m ≤ hi → P m) :
+              ∀ m, lo ≤ m → m ≤ hi → P m := by
+            intro m hm hm'
+            by_cases h : m ≤ mid
+            · exact h₁ m hm h
+            · exact h₂ m (le_of_lt (lt_of_not_ge h)) hm'
+          
+          /-- Connect the three complete shell ledgers to the normalized geometric state. -/
+          theorem low_window_impossible {κ : Type*} [Fintype κ] {e u v : ℝ}
+              (q : State e u v) (unit : ∀ i, (q.X i)^2+(q.Y i)^2 ≤ (10000000:ℝ)^2)
+              (lo hi cap0 cap1 cap2 : ℝ) (hlo : 0 ≤ lo) (he : lo ≤ e/10000000) (he' : e/10000000 ≤ hi)
+              (s A B C : κ → ℝ)
+              (hs : ∀ k, 0 < s k) (hs₁ : ∀ k, s k ≤ 1)
+              (hsr : ∀ k, (s k)^2 ≠ (373/1000:ℝ)^2)
+              (hw : ∀ k, |B k|+|C k| ≤ A k)
+              (outer : ∀ m d, (627/1000:ℝ) ≤ m → m ≤ 1 → RowResult s A B C m d cap0)
+              (first : ∀ m, lo ≤ m → m ≤ hi → RowResult s A B C m 0 cap1)
+              (second : ∀ m d, lo ≤ m → m ≤ 627/1000 → RowResult s A B C m d cap2)
+              (gap : 9*cap0+cap1+cap2 < (∑ k, A k)*Real.pi) : False := by
+            classical
+            have he0 : 0 ≤ e := by linarith only [hlo,he]
+            obtain ⟨m,d,p,hfirst,d0⟩ := polar_state q he0
+            let cap : Slot → ℝ := Sum.elim (fun _ => cap0) (fun t => if t then cap2 else cap1)
+            have hr (i : Slot) : RowResult s A B C (m i) (d i) (cap i) := by
+              rcases i with j | j
+              · have hb := outer_radial q j _ (p (.inl j)).1 (p (.inl j)).2.1 (unit j)
+                exact outer _ _ hb.1 hb.2
+              · cases j
+                · change RowResult s A B C (m (.inr false)) (d (.inr false)) cap1
+                  rw [hfirst,d0]
+                  exact first _ he he'
+                · have hb := inner_radial q _ (p (.inr true)).1 (p (.inr true)).2.1
+                  exact second _ _ (he.trans hb.1) hb.2
+            unfold RowResult at hr
+            choose δ hδ hcap using hr
+            exact no_cover_of_ring_caps q s A B C m d (fun k i => δ i k) cap0 cap1 cap2
+              (fun i => ⟨(p i).1,(p i).2.2⟩) hs hs₁ hsr hw
+              (fun k i => (hδ i k).1) (fun k i => (hδ i k).2.1) (fun k i => (hδ i k).2.2) hcap gap
+          
+          #print axioms join_rows
+          #print axioms low_window_impossible
+          end N11Formalization.NineLowGlue373
+          LEAN
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineLowGlue373.olean NineLowGlue373.lean' | tee ninelowglue.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninelowglue.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninelowglue.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineLowGlue373'
+
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
