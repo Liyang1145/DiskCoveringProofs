@@ -187,7 +187,7 @@ jobs:
               ¬ (∀ w, ∃ c, hit w c) := by
             have hsum : (∑ _ : Fin 257, (1 : ℕ)) = 257 := by
               simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-                nsmul_eq_mul, Nat.mul_one]
+                nsmul_eq_mul, Nat.mul_one] <;> rfl
             have gap : Fintype.card (Fin 8) * 32 < ∑ _ : Fin 257, (1 : ℕ) := by
               rw [Fintype.card_fin, hsum]
               decide
@@ -235,6 +235,49 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' weighted.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' weighted.log)" -eq 8
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v WeightedCapacity373'
+
+      - name: Kernel-check first shard of real perimeter data
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          curl -fLsS --retry 3 --max-time 120 \
+            "https://raw.githubusercontent.com/Liyang1145/DiskCoveringProofs/$SOURCE_COMMIT/assets/replay/n11-independent-20261203/n11-joint-unrestricted-373-exact-verified-parts.tar.gz" \
+            -o perimeter-archive.tar.gz
+          echo '7c9e148fcb41c1d48b417c14b0fb8925771bb45b17ec1fa65ed58d800fece185  perimeter-archive.tar.gz' | sha256sum -c -
+          tar -xOf perimeter-archive.tar.gz perimeter-380.json > perimeter-380.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("perimeter-380.json").read_text())
+          assert (len(p["P"]), p["S"], p["R"], p["w"]) == (257, 10000000, 3800000, 31)
+          points = p["P"]
+          def point(i):
+              x, y, d = points[i]
+              assert all(type(t) is int for t in (x, y, d))
+              return f"({x}, {y}, {d})"
+          rows = [
+              "import Mathlib",
+              "namespace N11Formalization.PerimeterShard0",
+              "def Unit (p : ℤ × ℤ × ℤ) : Prop := 0 < p.2.2 ∧ p.1^2 + p.2.1^2 = p.2.2^2",
+              "def Separated (p q : ℤ × ℤ × ℤ) : Prop :=",
+              "  (2 * 3800000 * p.2.2 * q.2.2)^2 <",
+              "  ((p.1 * q.2.2 - q.1 * p.2.2)^2 + (p.2.1 * q.2.2 - q.2.1 * p.2.2)^2) * 10000000^2",
+          ]
+          facts = []
+          for j in (0, *range(32, 48)):
+              facts.append((f"unit_{j}", f"Unit {point(j)}", "Unit"))
+          for j in range(32, 48):
+              facts.append((f"sep_0_{j}", f"Separated {point(0)} {point(j)}", "Separated"))
+          for name, proposition, unfold in facts:
+              rows.extend((f"theorem {name} : {proposition} := by norm_num [{unfold}]", f"#print axioms {name}"))
+          rows.append("end N11Formalization.PerimeterShard0")
+          Path("PerimeterShard0.lean").write_text("\n".join(rows) + "\n")
+          PY
+          timeout 100s lake env lean -j1 -o PerimeterShard0.olean PerimeterShard0.lean | tee shard.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' shard.log; then exit 1; fi
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' shard.log)" -eq 33
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterShard0'
+          echo 'Perimeter data shard passed: 17 unit witnesses and 16 integer separations; not full perimeter.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
