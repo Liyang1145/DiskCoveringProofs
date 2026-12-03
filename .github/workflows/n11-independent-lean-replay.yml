@@ -3032,6 +3032,188 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
 
+      - name: Compose a complete mixed nine-disk chart subtree
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineChartCombine373.lean <<'LEAN'
+          import NineChart373
+          import NineChartLogic373
+          namespace N11Formalization.NineChartCombine373
+          open WeightedCapacity373 TenBoxes373 ClippedTree373 NineChart373 NineChartLogic373
+          def outerBox : Box := ⟨-13730000,13730000,-13730000,13730000⟩
+          def firstBox (b : HubRegion) : Box := ⟨b.lo,b.hi,0,0⟩
+
+          structure State (e u v : ℝ) where
+            X : Fin 9 → ℝ
+            Y : Fin 9 → ℝ
+            nearest : e^2 ≤ u^2+v^2
+            inner : u^2+v^2 ≤ (6270000:ℝ)^2
+            outer : ∀ i, outerBox.In (X i) (Y i) ∧
+              (6270000:ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (13730000:ℝ)^2
+            cover : ∀ x y : ℝ, x^2+y^2 ≤ (10000000:ℝ)^2 →
+              (e-x)^2+(0-y)^2 ≤ (3730000:ℝ)^2 ∨ (u-x)^2+(v-y)^2 ≤ (3730000:ℝ)^2 ∨
+                ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (3730000:ℝ)^2
+
+          def Bad (e u v : ℝ) := State e u v → False
+
+          theorem first_mem {b : HubRegion} {e u v : ℝ} (h : b.mem e u v) :
+              (firstBox b).In e 0 :=
+            ⟨h.1,h.2.1,by simp,by simp⟩
+
+          theorem weight_region (b : HubRegion) (ps : List Wpt) (cap : ℕ) (t : Tree)
+              (hw : ps.all (twoWitnessOK 10000000 3730000 (firstBox b) b.other) = true)
+              (ht : verify 6270000 13730000 3730000 cap t outerBox ps = true)
+              (hg : 9*cap < total ps) : b.All Bad := by
+            intro e u v h q
+            exact chart_impossible 10000000 3730000 (firstBox b) b.other outerBox ps cap t hw ht hg
+              e 0 u v (first_mem h) h.2.2 q.X q.Y q.outer q.cover
+
+          theorem nearer_region (b : HubRegion) (h0 : 0 ≤ b.lo)
+              (ht : (axisFar b.other.xl b.other.xh)^2+(axisFar b.other.yl b.other.yh)^2 < b.lo^2) :
+              b.All Bad := by
+            intro e u v h q
+            exact nearer_leaf b.other b.lo e u v h.2.2 (by exact_mod_cast h0) h.1 q.nearest ht
+
+          theorem outer_region (b : HubRegion)
+              (ht : (6270000:ℤ)^2 <
+                (gapI b.other.xl b.other.xh 0)^2+(gapI b.other.yl b.other.yh 0)^2) :
+              b.All Bad := by
+            intro e u v h q
+            exact outer_leaf b.other 6270000 u v h.2.2 q.inner ht
+
+          theorem witness_region (b : HubRegion) (a c : ℤ)
+              (hc : a^2+c^2 < (2540000:ℤ)^2)
+              (he : keep (firstBox b) 3730000 (a,c,1) = false)
+              (hf : keep b.other 3730000 (a,c,1) = false) : b.All Bad := by
+            intro e u v h q
+            refine witness_leaf 10000000 3730000 e u v (a:ℝ) (c:ℝ) q.X q.Y
+              (by norm_num) (by norm_num) ?_ (miss_of_not_keep (firstBox b) 3730000 (a,c,1) e 0 (first_mem h) he)
+              (miss_of_not_keep b.other 3730000 (a,c,1) u v h.2.2 hf) ?_ (q.cover a c)
+            · have hc' : (a:ℝ)^2+(c:ℝ)^2 < (2540000:ℝ)^2 := by exact_mod_cast hc
+              simpa only [show (10000000:ℝ)-2*3730000 = 2540000 by norm_num] using hc'
+            · intro i
+              simpa only [show (10000000:ℝ)-3730000 = 6270000 by norm_num] using (q.outer i).2.1
+
+          theorem antipodes_region (b : HubRegion) (h0 : 0 ≤ b.lo)
+              (ht : (3730000:ℤ)^2 < b.lo^2+(2539999:ℤ)^2) : b.All Bad := by
+            intro e u v h q
+            have hb : (0:ℝ) ≤ (b.lo:ℝ) := by exact_mod_cast h0
+            have hl := mul_nonneg (sub_nonneg.mpr h.1)
+              (show 0 ≤ e+(b.lo:ℝ) by linarith only [hb,h.1])
+            have hp : (3730000:ℝ)^2 < (b.lo:ℝ)^2+(2539999:ℝ)^2 := by exact_mod_cast ht
+            refine antipodes_leaf 10000000 3730000 e u v 2539999 q.X q.Y
+              (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+              (by nlinarith only [hp,hl]) q.nearest ?_ q.cover
+            intro i
+            simpa only [show (10000000:ℝ)-3730000 = 6270000 by norm_num] using (q.outer i).2.1
+
+          #print axioms weight_region
+          #print axioms nearer_region
+          #print axioms outer_region
+          #print axioms witness_region
+          #print axioms antipodes_region
+          end N11Formalization.NineChartCombine373
+          LEAN
+          timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartCombine373.olean NineChartCombine373.lean' | tee ninecombined.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecombined.log; then exit 1; fi
+          mkdir -p nine-chart-region
+          tar -xf ten-archive.tar.gz -C nine-chart-region --wildcards 'twoexact.py' 'charts/e1050000-1275000/*'
+          python3 - <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path("nine-chart-region")
+          sys.path.insert(0,str(root))
+          from twoexact import audit
+          d=root/"charts/e1050000-1275000"
+          def key(q):return "_".join(map(str,q))+".json"
+          def fetch(q):
+              k=key(q)
+              hits=[(kind,d/kind/k) for kind in ("splits","logic","weights") if (d/kind/k).exists()]
+              assert len(hits)==1
+              kind,p=hits[0]
+              return kind,json.loads(p.read_bytes())
+          def children(q,rec):
+              i,m=rec["i"],rec["m"]
+              assert i in (0,2,4) and q[i]<m<q[i+1]
+              l,h=list(q),list(q)
+              l[i+1]=m;h[i]=m
+              assert sorted(rec["children"])==sorted([l,h])
+              return i,m,l,h
+          candidates=[]
+          def survey(q):
+              kind,rec=fetch(q)
+              if kind=="logic":return 1,0,1,0
+              if kind=="weights":
+                  st=rec["stats"]
+                  return 1,1,0,(st["splits"]+1)*st["support"]
+              i,m,l,h=children(q,rec)
+              out=tuple(a+b for a,b in zip(survey(l),survey(h),strict=True))
+              if out[1] and out[2]:candidates.append((out[3],out[0],q))
+              return out
+          rr=json.loads((d/"done.json").read_bytes())
+          assert survey(rr["root"])[0]==rr["leaves"]
+          score,n,q=min(candidates)
+          print("Complete mixed subtree",q,"leaves",n,"work",score)
+          def pack(q):return "⟨"+", ".join(f"({x})" for x in q)+"⟩"
+          def box(q):return f"⟨({q[0]}), ({q[1]}), {pack(q[2:])}⟩"
+          def encode(code):
+              cursor=0
+              def walk(q):
+                  nonlocal cursor
+                  c=code[cursor];cursor+=1
+                  if c=="o":return ".empty"
+                  if c=="l":return ".leaf"
+                  assert c=="s"
+                  a,b,c,d=q
+                  x=(a+b)//2;y=(c+d)//2
+                  cs=((a,x,c,y),(a,x,y,d),(x,b,c,y),(x,b,y,d))
+                  return f"(.split ({x}) ({y}) "+" ".join(walk(p) for p in cs)+")"
+              t=walk((-13730000,13730000,-13730000,13730000))
+              assert cursor==len(code)
+              return t
+          with open("NineChartMixedPilot373.lean","w") as f:
+              print("import NineChartCombine373\nnamespace N11Formalization.NineChartMixedPilot373\nopen NineChartCombine373 NineChartLogic373 TenBoxes373 ClippedTree373",file=f)
+              print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
+              counter=0
+              def emit(q):
+                  global counter
+                  i=counter;counter+=1
+                  name=f"node{i}"
+                  kind,rec=fetch(q)
+                  b=box(q)
+                  if kind=="splits":
+                      axis,m,l,h=children(q,rec)
+                      left=emit(l);right=emit(h)
+                      tag={0:"e",2:"x",4:"y"}[axis]
+                      pr=f"split_{tag} {b} ({m}) Bad {left} {right}"
+                  elif kind=="logic":
+                      tag=rec["kind"]
+                      if tag=="outer":pr=f"outer_region {b} (by decide +kernel)"
+                      elif tag in ("nearer","antipodes"):
+                          pr=f"{tag}_region {b} (by decide +kernel) (by decide +kernel)"
+                      else:
+                          assert tag=="witness"
+                          x,y=rec["point"]
+                          pr=f"witness_region {b} ({x}) ({y}) (by decide +kernel) (by decide +kernel) (by decide +kernel)"
+                  else:
+                      v=rec["case"]
+                      assert v["E"]==q[:2]+[0,0] and v["F"]==q[2:] and rec["box"]==q
+                      code,st=audit(v,rec["tree"]);assert st==rec["stats"]
+                      points=",".join(f"(({x}), ({y}), {w})" for x,y,w in v["P"])
+                      print(f"def p{i} : List Wpt := [{points}]",file=f)
+                      print(f"def t{i} : Tree := "+encode(code),file=f)
+                      pr=f"weight_region {b} p{i} {st['worst_cap']} t{i} (by decide +kernel) (by decide +kernel) (by decide +kernel)"
+                  print(f"theorem {name} : ({b}:HubRegion).All Bad := {pr}",file=f)
+                  return name
+              top=emit(q)
+              print(f"#print axioms {top}\nend N11Formalization.NineChartMixedPilot373",file=f)
+          PY
+          timeout 300s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartMixedPilot373.olean NineChartMixedPilot373.lean' | tee ninecombinedpilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecombinedpilot.log; then exit 1; fi
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartMixedPilot373'
+
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
         uses: actions/download-artifact@v4
