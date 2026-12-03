@@ -2819,13 +2819,13 @@ jobs:
           print("namespace N11Formalization.NineContinuousRow373\nopen scoped BigOperators",file=f)
           print("open NineTrigBatch373 NineTrig373 NineFourierBins373 NineFourierShell373 NineFourierGeometry373",file=f)
           print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
-          print("structure Slot where\n  s A B C : ℚ\n  a : ℤ\n  sp cp sc : ℚ\n  up : ℚ",file=f)
+          print("structure Slot where\n  s : ℚ\n  A : ℚ\n  B : ℚ\n  C : ℚ\n  a : ℤ\n  sp : ℚ\n  cp : ℚ\n  sc : ℚ\n  up : ℚ",file=f)
           print("noncomputable def Slot.δ (k : Slot) : ℝ := if k.a = -1 then Real.pi else (k.a:ℝ)/50000",file=f)
           print("def cell : Fin 32 → Slot := ![",file=f)
-          for (s,A,B,C),a in zip(q,angles,strict=True):
+          for k,((s,A,B,C),a) in enumerate(zip(q,angles,strict=True)):
               ss,co=trig(a)
               angleup=PHI if a==-1 else a*(T//U)
-              print(f"  ⟨{Q(s,D)}, ({A}:ℚ), ({B}:ℚ), ({C}:ℚ), {E(a)}, {Q(ss,T)}, {Q(co,T)}, {Q(ss*co//T,T)}, {Q(angleup,T)}⟩,",file=f)
+              print(f"  ⟨{Q(s,D)}, ({A}:ℚ), ({B}:ℚ), ({C}:ℚ), {E(a)}, {Q(ss,T)}, {Q(co,T)}, {Q(ss*co//T,T)}, {Q(angleup,T)}⟩"+("," if k+1<len(q) else ""),file=f)
           print("]",file=f)
           print(f"def lo : ℚ := {Q(lo,D)}\ndef hi : ℚ := {Q(hi,D)}\ndef leftCos : ℚ := -1\ndef rightCos : ℚ := {Q(z,Z)}\ndef cap : ℚ := {Q(j['cap'][0],T)}",file=f)
           print("def Slot.Good (k : Slot) : Prop :=",file=f)
