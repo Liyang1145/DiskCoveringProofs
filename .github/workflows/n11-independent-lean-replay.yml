@@ -433,7 +433,7 @@ jobs:
           test "$(grep -c -E 'depends on axioms|does not depend on any axioms' lift.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterLift'
 
-      - name: Pilot block certificates for the concrete point table
+      - name: Prove eight disks cannot cover the concrete unit boundary
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -469,26 +469,110 @@ jobs:
           def isNear (i j : ℕ) : Bool :=
             decide (min (((j : ℤ) - i) % 257) (((i : ℤ) - j) % 257) ≤ 31)
           def good (i j : ℕ) : Bool := isNear i j || isSeparated (point i) (point j)
-          """.replace("@TREE@", tree(0,257))
-          labs = []
-          for a in (0, 8, 128, 248, 256):
-              n = min(8,257-a)
-              name = f"unitBlock{a}"
-              src += f"theorem {name} : ∀ i : Fin {n}, isUnit (point ({a} + i.val)) = true := by decide\n"
-              labs.append(name)
-          for a,b in ((0,0),(0,24),(0,32),(0,128),(128,0),(224,256),(256,0),(248,248)):
-              n,m = min(8,257-a), min(8,257-b)
-              name = f"pairBlock{a}_{b}"
-              src += f"theorem {name} : ∀ i : Fin {n}, ∀ j : Fin {m}, good ({a} + i.val) ({b} + j.val) = true := by decide\n"
-              labs.append(name)
-          src += "".join(f"#print axioms {name}\n" for name in labs)
-          src += "end N11Formalization.PerimeterBlocks\n"
+          def validUnit (i : ℕ) : Bool := if i < 257 then isUnit (point i) else true
+          def validPair (i j : ℕ) : Bool := if i < 257 ∧ j < 257 then good i j else true
+          end N11Formalization.PerimeterBlocks
+          """
           Path("PerimeterBlocks.lean").write_text(src)
+          manifest = ["PerimeterBlocks"]
+          ns = "N11Formalization.PerimeterBlocks"
+          for a in range(33):
+              mod = f"PerimeterBlockRow{a}"
+              rows = [f"import PerimeterBlocks\nnamespace {ns}",
+                      "set_option maxRecDepth 4096\nset_option maxHeartbeats 1500000",
+                      f"theorem uc{a} : ∀ i : Fin 8, validUnit ({8*a} + i.val) = true := by decide"]
+              for b in range(33):
+                  rows.append(f"theorem pc{a}_{b} : ∀ i j : Fin 8, validPair ({8*a} + i.val) ({8*b} + j.val) = true := by decide")
+              rows.append(f"theorem row{a} (b : ℕ) (hb : b ≤ 32) (i j : Fin 8) : validPair ({8*a} + i.val) (8*b + j.val) = true := by\n  interval_cases b")
+              rows.extend(f"  · exact pc{a}_{b} i j" for b in range(33))
+              rows.append(f"end {ns}")
+              Path(mod + ".lean").write_text("\n".join(rows) + "\n")
+              manifest.append(mod)
+          parts = [f"import PerimeterBlockRow{a}\n" for a in range(33)]
+          parts.append(r"""
+          import PerimeterLift
+          namespace N11Formalization.PerimeterBlocks
+          open N11Formalization.PerimeterLift N11Formalization.PerimeterBridge
+          set_option maxRecDepth 4096
+          set_option maxHeartbeats 1500000
+          theorem unitIndexed (a : ℕ) (ha : a ≤ 32) (i : Fin 8) :
+              validUnit (8*a + i.val) = true := by
+            interval_cases a
+          """)
+          parts.extend(f"  · exact uc{a} i\n" for a in range(33))
+          parts.append(r"""
+          theorem pairIndexed (a b : ℕ) (ha : a ≤ 32) (hb : b ≤ 32) (i j : Fin 8) :
+              validPair (8*a + i.val) (8*b + j.val) = true := by
+            interval_cases a
+          """)
+          parts.extend(f"  · exact row{a} b hb i j\n" for a in range(33))
+          parts.append(r"""
+          theorem unitAt (i : Fin 257) :
+              0 < (point i.val).2.2 ∧ (point i.val).1^2 + (point i.val).2.1^2 = (point i.val).2.2^2 := by
+            have hi := i.isLt
+            have hh := unitIndexed (i.val / 8) (by omega) ⟨i.val % 8, by omega⟩
+            change validUnit (8*(i.val/8) + i.val % 8) = true at hh
+            have he : 8*(i.val/8) + i.val % 8 = i.val := by omega
+            rw [he, validUnit, if_pos hi] at hh
+            exact of_decide_eq_true hh
+
+          theorem pairAt (i j : Fin 257) : good i.val j.val = true := by
+            have hi := i.isLt
+            have hj := j.isLt
+            have hh := pairIndexed (i.val / 8) (j.val / 8) (by omega) (by omega)
+              ⟨i.val % 8, by omega⟩ ⟨j.val % 8, by omega⟩
+            change validPair (8*(i.val/8) + i.val % 8) (8*(j.val/8) + j.val % 8) = true at hh
+            have ei : 8*(i.val/8) + i.val % 8 = i.val := by omega
+            have ej : 8*(j.val/8) + j.val % 8 = j.val := by omega
+            rw [ei, ej, validPair, if_pos (And.intro hi hj)] at hh
+            exact hh
+
+          def realX (i : Fin 257) : ℝ := ((point i.val).1 : ℝ) / (point i.val).2.2
+          def realY (i : Fin 257) : ℝ := ((point i.val).2.1 : ℝ) / (point i.val).2.2
+
+          theorem realUnitAt (i : Fin 257) : realX i^2 + realY i^2 = 1 := by
+            have hd : (0 : ℝ) < ((point i.val).2.2 : ℝ) := by exact_mod_cast (unitAt i).1
+            have hh : ((point i.val).1 : ℝ)^2 + ((point i.val).2.1 : ℝ)^2 =
+                ((point i.val).2.2 : ℝ)^2 := by exact_mod_cast (unitAt i).2
+            unfold realX realY
+            rw [div_pow, div_pow, ← add_div, hh, div_self (pow_ne_zero 2 (ne_of_gt hd))]
+
+          theorem realChordAt (i j : Fin 257) (hn : ¬ Near i j) :
+              ((2 : ℝ)*(19/50))^2 < (realX i-realX j)^2 + (realY i-realY j)^2 := by
+            have hnf : isNear i.val j.val = false := by
+              cases e : isNear i.val j.val with
+              | false => rfl
+              | true => exact (hn (of_decide_eq_true e)).elim
+            have hs : isSeparated (point i.val) (point j.val) = true := by
+              simpa only [good, hnf, Bool.false_or] using pairAt i j
+            exact separated_real _ _ _ _ _ _ (unitAt i).1 (unitAt j).1 (of_decide_eq_true hs)
+
+          theorem eight_disks_cannot_cover_unit_boundary (cx cy : Fin 8 → ℝ)
+              (r : ℝ) (hr : 0 ≤ r) (hr' : r ≤ 19/50) :
+              ¬ (∀ X Y : ℝ, X^2 + Y^2 = 1 →
+                ∃ c, (X-cx c)^2 + (Y-cy c)^2 ≤ r^2) := by
+            intro cover
+            apply eight_disks_miss realX realY realChordAt cx cy r hr hr'
+            intro i
+            exact cover (realX i) (realY i) (realUnitAt i)
+
+          #print axioms eight_disks_cannot_cover_unit_boundary
+          end N11Formalization.PerimeterBlocks
+          """)
+          Path("PerimeterEight.lean").write_text("".join(parts))
+          manifest.append("PerimeterEight")
+          Path("perimeter-block-modules").write_text("\n".join(manifest) + "\n")
           PY
-          timeout 150s lake env lean -j1 -o PerimeterBlocks.olean PerimeterBlocks.lean | tee block.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' block.log; then exit 1; fi
-          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' block.log)" -eq 13
-          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterBlocks'
+          while read -r mod; do
+            timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" > "$mod.log" || { tail -80 "$mod.log"; exit 1; }
+            if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
+            if [ "$mod" = PerimeterEight ]; then
+              cat "$mod.log"
+              test "$(grep -c 'depends on axioms' "$mod.log")" -eq 1
+            fi
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+            echo "$mod: kernel replay passed" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < perimeter-block-modules
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
