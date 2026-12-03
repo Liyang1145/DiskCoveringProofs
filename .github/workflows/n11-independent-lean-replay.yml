@@ -3038,9 +3038,9 @@ jobs:
             unfold keep at hn
             exact integer_gap_cannot_hit h (lt_of_not_ge (of_decide_eq_false hn))
 
-          theorem chart_impossible (S R : ℤ) (E F b : Box) (ps : List Wpt) (cap : ℕ) (tree : Tree)
+          theorem chart_impossible_of_bound (S R : ℤ) (E F b : Box) (ps : List Wpt) (cap : ℕ)
               (wok : ps.all (twoWitnessOK S R E F) = true)
-              (checked : verify (S-R) (S+R) R cap tree b ps = true)
+              (bound : b.Sound (S-R) (S+R) (fun x y => wMass ps x y R ≤ cap))
               (gap : 9*cap < total ps)
               (u v w z : ℝ) (he : E.In u v) (hf : F.In w z)
               (X Y : Fin 9 → ℝ)
@@ -3059,8 +3059,22 @@ jobs:
               have h₂ := miss_of_not_keep F R p w z hf (by simpa using hw.2)
               exact ((cover p.1 p.2.1 hd').resolve_left (not_le_of_gt h₁)).resolve_left (not_le_of_gt h₂)
             · intro i
-              exact verify_sound _ _ _ _ _ _ _ checked (X i) (Y i) (hcent i).1 (hcent i).2.1 (hcent i).2.2
+              exact bound (X i) (Y i) (hcent i).1 (hcent i).2.1 (hcent i).2.2
             · simpa using gap
+          theorem chart_impossible (S R : ℤ) (E F b : Box) (ps : List Wpt) (cap : ℕ) (tree : Tree)
+              (wok : ps.all (twoWitnessOK S R E F) = true)
+              (checked : verify (S-R) (S+R) R cap tree b ps = true)
+              (gap : 9*cap < total ps)
+              (u v w z : ℝ) (he : E.In u v) (hf : F.In w z)
+              (X Y : Fin 9 → ℝ)
+              (hcent : ∀ i, b.In (X i) (Y i) ∧
+                (↑(S-R) : ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (↑(S+R) : ℝ)^2)
+              (cover : ∀ x y : ℝ, x^2+y^2 ≤ (S:ℝ)^2 →
+                (u-x)^2+(v-y)^2 ≤ (R:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (R:ℝ)^2 ∨
+                  ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (R:ℝ)^2) : False :=
+            chart_impossible_of_bound S R E F b ps cap wok (verify_sound _ _ _ _ _ _ _ checked)
+              gap u v w z he hf X Y hcent cover
+
           #print axioms chart_impossible
           end N11Formalization.NineChart373
           LEAN
@@ -3165,6 +3179,24 @@ jobs:
             intro e u v h q
             exact chart_impossible 10000000 3730000 (firstBox b) b.other outerBox ps cap t hw ht hg
               e 0 u v (first_mem h) h.2.2 q.X q.Y q.outer q.cover
+
+          theorem weight_region_of_bound (b : HubRegion) (ps : List Wpt) (cap : ℕ)
+              (hw : ps.all (twoWitnessOK 10000000 3730000 (firstBox b) b.other) = true)
+              (hs : outerBox.Sound 6270000 13730000 (fun x y => wMass ps x y 3730000 ≤ cap))
+              (hg : 9*cap < total ps) : b.All Bad := by
+            intro e u v h q
+            exact chart_impossible_of_bound 10000000 3730000 (firstBox b) b.other outerBox ps cap hw hs hg
+              e 0 u v (first_mem h) h.2.2 q.X q.Y q.outer q.cover
+
+          theorem sound_of_preclip (b : Box) (ps qs : List Wpt) (cap : ℕ)
+              (hq : ps.filter (keep b 3730000) = qs)
+              (hs : b.Sound 6270000 13730000 (fun x y => wMass qs x y 3730000 ≤ cap)) :
+              b.Sound 6270000 13730000 (fun x y => wMass ps x y 3730000 ≤ cap) := by
+            intro x y hx hlo hhi
+            have he := clip_preserves_mass b ps x y 3730000 hx
+            rw [hq] at he
+            rw [← he]
+            exact hs x y hx hlo hhi
 
           theorem nearer_region (b : HubRegion) (h0 : 0 ≤ b.lo)
               (ht : (axisFar b.other.xl b.other.xh)^2+(axisFar b.other.yl b.other.yh)^2 < b.lo^2) :
@@ -3404,14 +3436,14 @@ jobs:
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
-          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
+          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
           mkdir -p nine-chart-region
           case "$NINE_CHART_MODE" in
-            small) export NINE_CHART_DIR=e1750000-1800000;;
+            small|shard-pilot) export NINE_CHART_DIR=e1750000-1800000;;
             pilot) export NINE_CHART_DIR=e1050000-1275000;;
             *) exit 1;;
           esac
@@ -3474,6 +3506,49 @@ jobs:
               t=walk((-13730000,13730000,-13730000,13730000))
               assert cursor==len(code)
               return t
+          def emit_sharded(f,i,code,pts,cap):
+              cursor=0
+              def parse(q):
+                  nonlocal cursor
+                  tag=code[cursor];cursor+=1
+                  if tag!="s":
+                      assert tag in ("l","o")
+                      return (q,1,".leaf" if tag=="l" else ".empty",None)
+                  a,b,c,d=q
+                  x=(a+b)//2;y=(c+d)//2
+                  cs=((a,x,c,y),(a,x,y,d),(x,b,c,y),(x,b,y,d))
+                  kids=tuple(parse(p) for p in cs)
+                  expr=f"(.split ({x}) ({y}) "+" ".join(v[2] for v in kids)+")"
+                  return (q,sum(v[1] for v in kids),expr,(x,y,kids))
+              root=parse((-13730000,13730000,-13730000,13730000))
+              assert cursor==len(code)
+              def enc_points(ps):
+                  return "["+",".join(f"(({x}), ({y}), {w})" for x,y,w in ps)+"]"
+              out=0
+              partitions=0
+              P=f"(fun x y => wMass p{i} x y 3730000 ≤ {cap})"
+              def rec(t):
+                  nonlocal out,partitions
+                  q,n,expr,node=t
+                  a,b,c,d=q
+                  clip=[p for p in pts if max(a-p[0],p[0]-b,0)**2+max(c-p[1],p[1]-d,0)**2<=3730000**2]
+                  bq=f"({pack(q)} : Box)"
+                  if n<=128 and n*max(1,len(clip))<=6000 or node is None:
+                      name=f"bound{i}p{out}";out+=1;partitions+=1
+                      print(f"def {name}pts : List Wpt := {enc_points(clip)}",file=f)
+                      print(f"def {name}tree : Tree := {expr}",file=f)
+                      print(f"theorem {name}clip : p{i}.filter (keep {bq} 3730000) = {name}pts := by decide +kernel",file=f)
+                      print(f"theorem {name}check : verify 6270000 13730000 3730000 {cap} {name}tree {bq} {name}pts = true := by decide +kernel",file=f)
+                      print(f"theorem {name} : {bq}.Sound 6270000 13730000 {P} := sound_of_preclip {bq} p{i} {name}pts {cap} {name}clip (verify_sound _ _ _ _ _ _ _ {name}check)",file=f)
+                      return name
+                  x,y,kids=node
+                  ts=[rec(k) for k in kids]
+                  name=f"bound{i}j{out}";out+=1
+                  print(f"theorem {name} : {bq}.Sound 6270000 13730000 {P} := split_sound {bq} ({x}) ({y}) 6270000 13730000 {P} "+" ".join(ts),file=f)
+                  return name
+              name=rec(root)
+              print("Outer tree sharded:",root[1],"leaves,",partitions,"blocks")
+              return name
           def write(mod,q,refs,imports=()):
               f=open(mod+".lean","w")
               print("import NineChartCombine373",file=f)
@@ -3509,8 +3584,12 @@ jobs:
                       code,st=audit(v,rec["tree"]);assert st==rec["stats"]
                       points=",".join(f"(({x}), ({y}), {w})" for x,y,w in v["P"])
                       print(f"def p{i} : List Wpt := [{points}]",file=f)
-                      print(f"def t{i} : Tree := "+encode(code),file=f)
-                      pr=f"weight_region {b} p{i} {st['worst_cap']} t{i} (by decide +kernel) (by decide +kernel) (by decide +kernel)"
+                      if os.environ["NINE_CHART_MODE"]=="shard-pilot":
+                          bound=emit_sharded(f,i,code,v["P"],st["worst_cap"])
+                          pr=f"weight_region_of_bound {b} p{i} {st['worst_cap']} (by decide +kernel) {bound} (by decide +kernel)"
+                      else:
+                          print(f"def t{i} : Tree := "+encode(code),file=f)
+                          pr=f"weight_region {b} p{i} {st['worst_cap']} t{i} (by decide +kernel) (by decide +kernel) (by decide +kernel)"
                   print(f"theorem {name} : ({b}:HubRegion).All Bad := {pr}",file=f)
                   return name
               top=emit(q)
@@ -3534,15 +3613,19 @@ jobs:
               assert sum(stats[tuple(q)][0] for q in sections)==106
               refs={};modules=[]
               for k,q in enumerate(sections):
+                  if os.environ["NINE_CHART_MODE"]=="shard-pilot" and k!=2: continue
                   name=f"NineChartSmallPart{k:02}"
                   write(name,q,{})
                   refs[tuple(q)]=f"N11Formalization.{name}.complete"
                   modules.append(name)
               print("Complete offset interval",rr0,"generated sections",len(sections))
-              write("NineChartSmall373",rr0,refs,modules)
+              if os.environ["NINE_CHART_MODE"]=="small":
+                  write("NineChartSmall373",rr0,refs,modules)
           PY
           if [ "$NINE_CHART_MODE" = small ]; then
             modules=(NineChartSmallPart*.lean NineChartSmall373.lean)
+          elif [ "$NINE_CHART_MODE" = shard-pilot ]; then
+            modules=(NineChartSmallPart02.lean)
           else
             modules=(NineChartMixedPilot373.lean)
           fi
