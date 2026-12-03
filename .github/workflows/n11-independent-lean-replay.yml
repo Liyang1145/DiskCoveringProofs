@@ -473,6 +473,8 @@ jobs:
           def validPair (i j : ℕ) : Bool := if i < 257 ∧ j < 257 then good i j else true
           end N11Formalization.PerimeterBlocks
           """
+          src = src.replace("@TREE@", tree(0,257))
+          assert "@TREE@" not in src
           Path("PerimeterBlocks.lean").write_text(src)
           manifest = ["PerimeterBlocks"]
           ns = "N11Formalization.PerimeterBlocks"
