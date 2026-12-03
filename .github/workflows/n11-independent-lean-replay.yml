@@ -3020,8 +3020,8 @@ jobs:
           test "$(grep -c 'depends on axioms' ninepolar.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NinePolar373'
 
-      - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') }}
+      - name: Compile the general two-inner-disk weight theorem
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3066,6 +3066,11 @@ jobs:
           LEAN
           timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
+      - name: Check one frozen two-inner-disk weight certificate
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
           mkdir -p nine-chart-input
           tar -xf ten-archive.tar.gz -C nine-chart-input --wildcards 'twoexact.py' 'charts/e1050000-1275000/weights/*.json'
           python3 - <<'PY'
@@ -3123,10 +3128,7 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
 
-      - name: Compose the selected nine-disk chart region
-        id: ninechartselected
-        env:
-          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
+      - name: Compile the general nine-disk chart combinators
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
         run: |
           set -euo pipefail
@@ -3212,6 +3214,201 @@ jobs:
           LEAN
           timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartCombine373.olean NineChartCombine373.lean' | tee ninecombined.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecombined.log; then exit 1; fi
+      - name: Verify normalization to the nine-disk chart coordinates
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && contains(github.event.head_commit.message, '[nine-normalize]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineSimilarity373.lean <<'LEAN'
+          import TenSimilarity373
+          import NineChartCombine373
+          
+          namespace N11Formalization.NineSimilarity373
+          open RadialReduction373 TenSimilarity373 NineChartCombine373
+          open NineChartLogic373
+          
+          theorem inner_of_not_touch (cx cy : Fin 11 → ℝ) (i : Fin 11)
+              (hn : (cx i)^2+(cy i)^2 ≤ 1)
+              (hi : ¬ Touch cx cy (373/1000) i) :
+              (cx i)^2+(cy i)^2 ≤ (627/1000:ℝ)^2 := by
+            let m := rho (cx i) (cy i)
+            have hm : m^2 = (cx i)^2+(cy i)^2 := rho_sq _ _
+            have h1 : m ≤ 1 := le_of_squares (by norm_num) (hm.trans_le hn)
+            by_contra! hbad
+            have hl : (627/1000:ℝ) ≤ m := by
+              by_contra! ht
+              have hp := mul_pos (sub_pos.mpr ht)
+                (show 0 < (627/1000:ℝ)+m by linarith only [rho_nonneg (cx i) (cy i)])
+              nlinarith only [hp,hm,hbad]
+            obtain ⟨a,b,hab,hx,hy⟩ := polar_center (cx i) (cy i)
+            apply hi
+            refine ⟨a,b,hab,?_⟩
+            have hxy : (a-cx i)^2+(b-cy i)^2 = (1-m)^2 := by
+              change cx i = m*a at hx
+              change cy i = m*b at hy
+              rw [hx,hy]
+              calc
+                _ = (1-m)^2*(a^2+b^2) := by ring
+                _ = _ := by rw [hab,mul_one]
+            rw [hxy]
+            exact pow_le_pow_left₀ (by linarith only [h1]) (by linarith only [hl]) 2
+          
+          theorem partition_nine (cx cy : Fin 11 → ℝ)
+              (cover : Covers11 cx cy (373/1000))
+              (hc : (outerSet cx cy (373/1000)).card = 9) :
+              ∃ (i j : Fin 11) (en : Fin 9 → Fin 11),
+                ¬ Touch cx cy (373/1000) j ∧
+                (cx i)^2+(cy i)^2 ≤ (373/1000:ℝ)^2 ∧
+                (cx i)^2+(cy i)^2 ≤ (cx j)^2+(cy j)^2 ∧
+                (∀ k, Touch cx cy (373/1000) (en k)) ∧
+                (∀ k, k = i ∨ k = j ∨ ∃ t, en t = k) := by
+            classical
+            let s := outerSet cx cy (373/1000)
+            obtain ⟨i,hi⟩ := cover 0 0 (by norm_num)
+            have hi' : (cx i)^2+(cy i)^2 ≤ (373/1000:ℝ)^2 := by nlinarith only [hi]
+            have hiN : i ∉ s := by
+              intro h
+              have hlow := touch_inner_bound cx cy (373/1000) (by norm_num) i
+                ((mem_outerSet cx cy _ i).mp h)
+              have hsq := pow_le_pow_left₀ (show (0:ℝ) ≤ 1-373/1000 by norm_num) hlow 2
+              rw [rho_sq] at hsq
+              nlinarith only [hsq,hi']
+            have hiC : i ∈ sᶜ := Finset.mem_compl.mpr hiN
+            have hC : (sᶜ).card = 2 := by
+              rw [Finset.card_compl, show s.card = 9 from hc]
+              decide
+            have hE : ((sᶜ).erase i).card = 1 := by rw [Finset.card_erase_of_mem hiC,hC]
+            obtain ⟨j,hj⟩ := Finset.card_pos.mp (show 0 < ((sᶜ).erase i).card by omega)
+            have hji := (Finset.mem_erase.mp hj).1
+            have hjN : j ∉ s := Finset.mem_compl.mp (Finset.mem_erase.mp hj).2
+            have ht : s ⊆ (Finset.univ.erase i).erase j := by
+              intro k hk
+              refine Finset.mem_erase.mpr ⟨fun h => hjN (h ▸ hk),?_⟩
+              exact Finset.mem_erase.mpr ⟨fun h => hiN (h ▸ hk),Finset.mem_univ k⟩
+            have hD : ((Finset.univ.erase i).erase j).card = 9 := by
+              have hmem : j ∈ Finset.univ.erase i := Finset.mem_erase.mpr ⟨hji,Finset.mem_univ j⟩
+              rw [Finset.card_erase_of_mem hmem, Finset.card_erase_of_mem (Finset.mem_univ i)]
+              decide
+            have hs : s = (Finset.univ.erase i).erase j :=
+              Finset.eq_of_subset_of_card_le ht (by rw [hD]; exact le_of_eq hc.symm)
+            have hsC : Fintype.card s = 9 := by rw [Fintype.card_coe]; exact hc
+            let q : s ≃ Fin 9 := (Fintype.equivFin s).trans (Equiv.cast (congrArg Fin hsC))
+            let en (t : Fin 9) := (q.symm t).val
+            have hen (k : Fin 11) (hki : k ≠ i) (hkj : k ≠ j) : ∃ t, en t = k := by
+              have hk : k ∈ s := by
+                rw [hs]
+                exact Finset.mem_erase.mpr ⟨hkj,Finset.mem_erase.mpr ⟨hki,Finset.mem_univ k⟩⟩
+              exact ⟨q ⟨k,hk⟩, congrArg Subtype.val (q.symm_apply_apply ⟨k,hk⟩)⟩
+            have htouch : ∀ t, Touch cx cy (373/1000) (en t) :=
+              fun t => (mem_outerSet cx cy _ _).mp (q.symm t).property
+            by_cases hnear : (cx i)^2+(cy i)^2 ≤ (cx j)^2+(cy j)^2
+            · refine ⟨i,j,en,fun h => hjN ((mem_outerSet cx cy _ j).mpr h),hi',hnear,htouch,?_⟩
+              intro k
+              by_cases hki : k = i
+              · exact Or.inl hki
+              by_cases hkj : k = j
+              · exact Or.inr (Or.inl hkj)
+              exact Or.inr (Or.inr (hen k hki hkj))
+            · have hnear' := le_of_lt (lt_of_not_ge hnear)
+              refine ⟨j,i,en,fun h => hiN ((mem_outerSet cx cy _ i).mpr h),
+                hnear'.trans hi',hnear',htouch,?_⟩
+              intro k
+              by_cases hki : k = i
+              · exact Or.inr (Or.inl hki)
+              by_cases hkj : k = j
+              · exact Or.inl hkj
+              exact Or.inr (Or.inr (hen k hki hkj))
+          
+          theorem reflect_state {e u v : ℝ} (q : State e u v) : State e u (-v) := by
+            refine ⟨q.X, fun i => -q.Y i, ?_, ?_, ?_, ?_⟩
+            · simpa only [neg_sq] using q.nearest
+            · simpa only [neg_sq] using q.inner
+            · intro i
+              have h : (q.X i)^2+(-q.Y i)^2 ≤ (13730000:ℝ)^2 := by
+                simpa only [neg_sq] using (q.outer i).2.2
+              exact ⟨upper_square_box _ _ h, by simpa only [neg_sq] using (q.outer i).2.1, h⟩
+            · intro x y hp
+              rcases q.cover x (-y) (by simpa only [neg_sq] using hp) with hg | hg | ⟨i,hg⟩
+              · exact Or.inl (by nlinarith only [hg])
+              · exact Or.inr (Or.inl (by nlinarith only [hg]))
+              · exact Or.inr (Or.inr ⟨i,by nlinarith only [hg]⟩)
+          
+          theorem scaled_nine_setup (cx cy : Fin 11 → ℝ)
+              (normed : ∀ k, (cx k)^2+(cy k)^2 ≤ 1)
+              (cover : Covers11 cx cy (373/1000))
+              (hc : (outerSet cx cy (373/1000)).card = 9) :
+              ∃ e u v : ℝ, 0 ≤ e ∧ e ≤ 3730000 ∧ 0 ≤ v ∧ State e u v := by
+            obtain ⟨i,j,en,hj,hi,hn,ht,he⟩ := partition_nine cx cy cover hc
+            obtain ⟨a,b,hab,hax,hay⟩ := polar_center (cx i) (cy i)
+            let X (k : Fin 11) := (10000000:ℝ)*rotX a b (cx k) (cy k)
+            let Y (k : Fin 11) := (10000000:ℝ)*rotY a b (cx k) (cy k)
+            let e := (10000000:ℝ)*rho (cx i) (cy i)
+            have hiXY : X i = e ∧ Y i = 0 := by
+              have hr := polar_rot (cx i) (cy i) (rho (cx i) (cy i)) a b hab hax hay
+              exact ⟨by unfold X e; rw [hr.1], by unfold Y; rw [hr.2,mul_zero]⟩
+            have hrot (k : Fin 11) : (X k)^2+(Y k)^2 =
+                (10000000:ℝ)^2*((cx k)^2+(cy k)^2) := by
+              calc
+                _ = (10000000:ℝ)^2*((rotX a b (cx k) (cy k))^2+(rotY a b (cx k) (cy k))^2) := by
+                  dsimp [X,Y]; ring
+                _ = _ := by rw [rotation_norm a b _ _ hab]
+            have h0 : 0 ≤ e := mul_nonneg (by norm_num) (rho_nonneg _ _)
+            have hb : e ≤ 3730000 := by
+              apply le_of_squares (by norm_num)
+              have hz := hrot i
+              rw [hiXY.1, hiXY.2] at hz
+              nlinarith only [hz,hi]
+            have q : State e (X j) (Y j) := by
+              refine ⟨X ∘ en,Y ∘ en,?_,?_,?_,?_⟩
+              · have h := mul_le_mul_of_nonneg_left hn (show 0 ≤ (10000000:ℝ)^2 by positivity)
+                rw [←hrot i,←hrot j,hiXY.1,hiXY.2] at h
+                simpa using h
+              · rw [hrot]
+                have h := inner_of_not_touch cx cy j (normed j) hj
+                nlinarith only [h]
+              · intro k
+                change outerBox.In (X (en k)) (Y (en k)) ∧ _
+                have h1 : (X (en k))^2+(Y (en k))^2 ≤ (13730000:ℝ)^2 := by
+                  rw [hrot]
+                  nlinarith only [normed (en k)]
+                have h2 : (6270000:ℝ)^2 ≤ (X (en k))^2+(Y (en k))^2 := by
+                  have h := touch_inner_bound cx cy (373/1000) (by norm_num) (en k) (ht k)
+                  have hh := pow_le_pow_left₀ (show (0:ℝ) ≤ 1-373/1000 by norm_num) h 2
+                  rw [rho_sq] at hh
+                  rw [hrot]
+                  nlinarith only [hh]
+                exact ⟨upper_square_box _ _ h1,h2,h1⟩
+              · intro x y hp
+                obtain ⟨k,hk⟩ := cover (invX a b x y) (invY a b x y) (inv_scale_in a b x y hab hp)
+                have hit := rotated_scaled_hit a b x y (cx k) (cy k) hab hk
+                change (X k-x)^2+(Y k-y)^2 ≤ (3730000:ℝ)^2 at hit
+                rcases he k with rfl | rfl | ⟨t,ht'⟩
+                · exact Or.inl (by simpa only [hiXY.1,hiXY.2] using hit)
+                · exact Or.inr (Or.inl hit)
+                · exact Or.inr (Or.inr ⟨t,by simpa only [Function.comp_apply,ht'] using hit⟩)
+            by_cases hv : 0 ≤ Y j
+            · exact ⟨e,X j,Y j,h0,hb,hv,q⟩
+            · exact ⟨e,X j,-Y j,h0,hb,by linarith only [lt_of_not_ge hv],reflect_state q⟩
+          
+          #print axioms inner_of_not_touch
+          #print axioms partition_nine
+          #print axioms reflect_state
+          #print axioms scaled_nine_setup
+          end N11Formalization.NineSimilarity373
+          LEAN
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineSimilarity373.olean NineSimilarity373.lean' | tee ninenorm.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninenorm.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninenorm.log)" -eq 4
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineSimilarity373'
+
+      - name: Compose the selected nine-disk chart region
+        id: ninechartselected
+        env:
+          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
           mkdir -p nine-chart-region
           case "$NINE_CHART_MODE" in
             small) export NINE_CHART_DIR=e1750000-1800000;;
