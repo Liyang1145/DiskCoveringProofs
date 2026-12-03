@@ -4070,9 +4070,9 @@ jobs:
           print("    (by linarith only [he]) (by linarith only [hu]) s A B C ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_",file=f)
           for col in ["s","s","s","A,B,C"]:
               print(f"  · intro i; fin_cases i <;> norm_num [{col},{ref}.cell]",file=f)
-          print("  · intro m d hl hh; exact group0 d m (by simpa using hl) (by simpa using hh)",file=f)
-          print("  · intro m hl hh; exact group1 0 m (by simpa using hl) (by simpa using hh)",file=f)
-          print("  · intro m d hl hh; exact group2 d m (by simpa using hl) (by simpa using hh)",file=f)
+          print("  · intro m d hl hh; exact group0 d m (by linarith only [hl]) (by linarith only [hh])",file=f)
+          print("  · intro m hl hh; exact group1 0 m (by linarith only [hl]) (by linarith only [hh])",file=f)
+          print("  · intro m d hl hh; exact group2 d m (by linarith only [hl]) (by linarith only [hh])",file=f)
           print(f"  · have hm : (∑ i : Fin 32, ({ref}.cell i).A) = ({j['mass']}:ℚ) := by decide +kernel",file=f)
           print("    have hm' := congrArg (fun x : ℚ => (x:ℝ)) hm",file=f)
           print("    push_cast at hm'\n    change (∑ i, A i) = _ at hm'\n    rw [hm']",file=f)
