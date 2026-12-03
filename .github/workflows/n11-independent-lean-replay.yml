@@ -1756,7 +1756,7 @@ jobs:
 
 
       - name: Check the nonnegative Fourier ring density and exact integral
-        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        if: ${{ env.TEN_FULL != 'true' && (env.TEN_JOIN != 'true' || contains(github.event.head_commit.message, '[nine-final-assembly]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -1993,7 +1993,7 @@ jobs:
 
       - name: Connect the Fourier mass constraint to Euclidean coverage
         id: ninegeometry
-        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        if: ${{ env.TEN_FULL != 'true' && (env.TEN_JOIN != 'true' || contains(github.event.head_commit.message, '[nine-final-assembly]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2070,7 +2070,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierGeometry373'
 
       - name: Kernel-check trigonometric enclosures used by the Fourier certificate
-        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        if: ${{ env.TEN_FULL != 'true' && (env.TEN_JOIN != 'true' || contains(github.event.head_commit.message, '[nine-final-assembly]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2285,7 +2285,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrig373'
 
       - name: Check representative trigonometric codes from both frozen nine-disk windows
-        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        if: ${{ env.TEN_FULL != 'true' && (env.TEN_JOIN != 'true' || contains(github.event.head_commit.message, '[nine-final-assembly]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2331,7 +2331,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrigPilot373'
 
       - name: Test batched rational checks for frozen angle codes
-        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        if: ${{ env.TEN_FULL != 'true' && (env.TEN_JOIN != 'true' || contains(github.event.head_commit.message, '[nine-final-assembly]')) }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2784,7 +2784,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineShellPilot373'
 
       - name: Fetch the independently checked angle table for the continuous row
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-window1-pilot]') || contains(github.event.head_commit.message, '[nine-low-window1-full]') || contains(github.event.head_commit.message, '[nine-low-join]') || contains(github.event.head_commit.message, '[nine-low-join1]')) }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-window1-pilot]') || contains(github.event.head_commit.message, '[nine-low-window1-full]') || contains(github.event.head_commit.message, '[nine-low-join]') || contains(github.event.head_commit.message, '[nine-low-join1]') || contains(github.event.head_commit.message, '[nine-final-assembly]')) }}
         uses: actions/download-artifact@v4
         with:
           name: nine-angle-kernel-modules
@@ -4232,7 +4232,7 @@ jobs:
           f=Path(name+".lean").open("w")
           print("import NineLowGlue373\nimport NineTrig373",file=f)
           for mod in sorted(wanted):print("import "+mod,file=f)
-          print("namespace N11Formalization.NineLowFirstComplete373",file=f)
+          print(f"namespace N11Formalization.{name}",file=f)
           print("open scoped BigOperators\nopen NineLowGlue373 NineChartCombine373",file=f)
           print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
           ref="N11Formalization."+module(0,0)
@@ -4840,6 +4840,123 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' n11coverbase.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' n11coverbase.log)" -eq 1
           timeout 600s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v N11CoverBase373'
+
+      - name: Compose the unconditional n=11 radius-0.373 Lean theorem
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-final-assembly]') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          final="$RUNNER_TEMP/n11/final-inputs"
+          mkdir -p "$final"
+          get() {
+            local key="$1" run="$2" pattern="$3"
+            test "$run" -gt 0
+            mkdir -p "$final/$key"
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern "$pattern" --dir "$final/$key"
+          }
+          # Zero root IDs are deliberate blockers until their independent Lean replay has succeeded.
+          get root0 47189018470 nine-low-complete-w0
+          get root1 0 nine-low-complete-w1
+          get root2 0 nine-chart-high-complete
+          get root3 0 nine-chart-high-complete
+          get root4 0 nine-chart-high-complete
+          get root5 0 nine-chart-high-complete
+          get root6 47177841821 nine-chart-w6-complete
+          get root7 0 nine-chart-high-complete
+          get parts0 47134976395 nine-low-window0-rows
+          get parts1 47154606420 'nine-low-window1-low1-?'
+          get parts2 47186007056 'nine-chart-high-high-?'
+          get parts3 47186111107 'nine-chart-high-high-?'
+          get parts4 47182978059 'nine-chart-high-high-?'
+          get parts5 47174468802 'nine-chart-high-high-?'
+          get parts6 47126196691 'nine-chart-small-nine-?'
+          get parts7 47167569929 'nine-chart-high-high-?'
+          export FINAL_PROOF_INPUTS="$final"
+          python3 - <<'PY'
+          import os,shutil
+          from pathlib import Path
+          p=Path(os.environ["FINAL_PROOF_INPUTS"])
+          roots=["NineLowFirstComplete373","NineLowSecondComplete373",*(f"NineChartW{j}Complete373" for j in range(2,6)),
+                 "NineChartSmall373","NineChartW7Complete373"]
+          counts=[53,208,404,389,321,280,102,285]
+          manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
+                     "NineChartSmallVerified","NineChartHighVerified"]
+          lanes=[1,3,18,18,12,12,3,12]
+          def single(base,name):
+              paths=list(base.rglob(name))
+              assert len(paths)==1,(base,name,paths)
+              assert paths[0].stat().st_size>0,paths[0]
+              return paths[0]
+          for w,(root,count,manifest,nlanes) in enumerate(zip(roots,counts,manifests,lanes,strict=True)):
+              dep=p/f"parts{w}"
+              selected=list(dep.rglob(manifest+".txt"))
+              assert len(selected)==nlanes,(w,selected)
+              verify={}
+              for ledger in selected:
+                  names=ledger.read_text().splitlines()
+                  assert names and len(names)==len(set(names)),ledger
+                  for mod in names:
+                      assert mod not in verify,(w,mod)
+                      verify[mod]=single(ledger.parent,mod+".olean")
+              root_src=single(p/f"root{w}",root+".lean")
+              root_bin=single(p/f"root{w}",root+".olean")
+              imported={line.removeprefix("import ") for line in root_src.read_text().splitlines() if line.startswith("import ")}
+              wanted=imported-{"NineLowGlue373","NineTrig373","NineChartCombine373"}
+              assert wanted==set(verify) and len(wanted)==count,(w,wanted^set(verify))
+              for mod,f in verify.items():
+                  assert not Path(mod+".olean").exists(),mod
+                  shutil.copyfile(f,mod+".olean")
+              shutil.copyfile(root_bin,root+".olean")
+              print(f"Window {w} contributes {count} independently checked sections")
+          PY
+          cat > N11Unconditional373.lean <<'LEAN'
+          import N11CoverBase373
+          import N11Closure373
+          import NineLowFirstComplete373
+          import NineLowSecondComplete373
+          import NineChartW2Complete373
+          import NineChartW3Complete373
+          import NineChartW4Complete373
+          import NineChartW5Complete373
+          import NineChartSmall373
+          import NineChartW7Complete373
+
+          namespace N11Formalization.N11Unconditional373
+          open RadialReduction373
+
+          theorem nine_boundary_impossible : N11CoverBase373.ExcludeNine :=
+            N11Closure373.nine_boundary_impossible_of_windows
+              NineLowFirstComplete373.annihilate NineLowSecondComplete373.annihilate
+              NineChartW2Complete373.complete NineChartW3Complete373.complete
+              NineChartW4Complete373.complete NineChartW5Complete373.complete
+              NineChartSmall373.complete NineChartW7Complete373.complete
+
+          theorem eleven_disks_cannot_cover_unit_disk
+              (cx cy : Fin 11 → ℝ) (r : ℝ) (nonnegative : 0 ≤ r) (small : r ≤ 373/1000) :
+              ¬ Covers11 cx cy r :=
+            N11CoverBase373.no_cover_le_of_nine nine_boundary_impossible cx cy r nonnegative small
+
+          #print axioms eleven_disks_cannot_cover_unit_disk
+          end N11Formalization.N11Unconditional373
+          LEAN
+          timeout 1800s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o N11Unconditional373.olean N11Unconditional373.lean' | tee n11-unconditional.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' n11-unconditional.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms:' n11-unconditional.log)" -eq 1
+          timeout 1800s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v N11Unconditional373'
+
+      - name: Preserve the unconditional Lean theorem and checking log
+        if: ${{ success() && contains(github.event.head_commit.message, '[nine-final-assembly]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: n11-unconditional-radius-373
+          path: |
+            ${{ runner.temp }}/n11/project/N11Unconditional373.lean
+            ${{ runner.temp }}/n11/project/N11Unconditional373.olean
+            ${{ runner.temp }}/n11/project/n11-unconditional.log
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
