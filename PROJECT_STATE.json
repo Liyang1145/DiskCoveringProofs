@@ -1,6 +1,6 @@
 {
   "schema": "disk-covering-agent-handoff-v1",
-  "updated_at": "2026-11-19T12:57:59+08:00",
+  "updated_at": "2026-12-03T02:38:19Z",
   "complete_global_math_replay_available": false,
   "entry": "START_HERE.md",
   "instructions": "AGENTS.md",
@@ -22,6 +22,7 @@
       ],
       "asset_availability": "Public n11 arithmetic plus complete own-source WIP Release snapshot (2383 files); third-party pinned Lean/Mathlib dependencies retrieved separately, build not accepted.",
       "next_actions": [
+        "Replay the independent Lean 0.37078 bound and exact-integer 0.373 certificate from assets/replay/n11-independent-20261203/README.md; port the 0.373 certificate soundness and full geometric reduction to Lean.",
         "Finish serial C450 gates/builds, preserving timeout/failure logs. Then root-integrate Source14..36 and prove the telescope from empty drop36 to h450; an empty tail does not pay the last segment itself.",
         "Run frozen root builds first, then fresh type/axiom/control probes and a newly tagged manifest/acceptance for the actual current root.",
         "Instantiate the balanced two-table and six other class inputs. Fix switch aggregation/identity bridge first; qualify LeafControls bound 1/2000 versus SwitchBatch bound 141/1000000.",
@@ -56,7 +57,29 @@
         "canonical_root_equivalence_proved": false
       },
       "proof_asset_integration": "docs/PROOF-ASSET-INTEGRATION-20261108.md",
-      "initial_external_review_scope": "Submitted n11 proof text only; matching executors and terminal certificates missing; no new arithmetic acceptance."
+      "initial_external_review_scope": "Submitted n11 proof text only; matching executors and terminal certificates missing; no new arithmetic acceptance.",
+      "independent_replay_20261203": {
+        "entry": "assets/replay/n11-independent-20261203/README.md",
+        "verified_lean_interval": {
+          "strict_lower": "0.37078",
+          "upper": "0.37998385311983868972226160613609321430871895615221531702"
+        },
+        "exact_integer_strict_lower": "0.373",
+        "exact_integer_bound_formalized_in_lean": false,
+        "archives": [
+          {
+            "path": "assets/replay/n11-independent-20261203/n11-strict-global-37078-upper56-independent.tar.gz",
+            "bytes": 1587436,
+            "sha256": "92444ba8dc8db2314159e7ad7c1f10a35efc6cf1b53183357628b462c3d0e146"
+          },
+          {
+            "path": "assets/replay/n11-independent-20261203/n11-joint-unrestricted-373-exact-verified-parts.tar.gz",
+            "bytes": 6503171,
+            "sha256": "7c9e148fcb41c1d48b417c14b0fb8925771bb45b17ec1fa65ed58d800fece185"
+          }
+        ],
+        "missing": "End-to-end Lean replay of the 0.373 bound and a matching global lower bound at the isolated optimum root."
+      }
     },
     {
       "n": 12,

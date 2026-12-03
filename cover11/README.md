@@ -38,5 +38,5 @@
 
 - **Lean 复核**：定理 `N11Formalization.VerifiedEndpoints.unrestricted_37078_upper56` 从源码独立构建，并通过 `leanchecker -v CReplay37078`。关键定理只依赖 `propext`、`Classical.choice`、`Quot.sound`。Mathlib 固定于 `0df444a360eaa60ab8c11dca51a86af692955474`。
 - **0.373 复跑**：验证覆盖恰有 9 个或 10 个圆盘接触单位圆边界的两类布局。独立冷复跑完成，耗时约 3 分 49 秒；C++ 路径检查了 15,165,796 个外圈圆心参数盒，判定不使用浮点数。
-- **复现范围**：本条提交只记录进度，未将本轮复跑包集成到仓库。现有的 `python tools/check_math.py n11` 不会复跑上面两个端点。
+- **复现范围**：[两套冻结复跑包及下载校验](../assets/replay/n11-independent-20261203/README.md)已入库。现有的 `python tools/check_math.py n11` 不会复跑上面两个端点。
 - **下一步**：把 0.373 的整数分区证书分块导入 Lean，补齐从原覆盖命题到全部分支的归约，再独立复核总定理。即使完成这一步，也仍需证明下界达到原隔离根，才能完成精确最优值形式化。
