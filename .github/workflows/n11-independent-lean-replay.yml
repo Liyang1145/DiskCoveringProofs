@@ -13,12 +13,12 @@ permissions:
 jobs:
   lean-kernel-replay:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 330 || 180 }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -3548,14 +3548,14 @@ jobs:
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
-          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
+          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
           mkdir -p nine-chart-region
           case "$NINE_CHART_MODE" in
-            small|shard-pilot) export NINE_CHART_DIR=e1750000-1800000;;
+            small|shard-pilot|shard-full) export NINE_CHART_DIR=e1750000-1800000;;
             pilot) export NINE_CHART_DIR=e1050000-1275000;;
             *) exit 1;;
           esac
@@ -3696,7 +3696,7 @@ jobs:
                       code,st=audit(v,rec["tree"]);assert st==rec["stats"]
                       points=",".join(f"(({x}), ({y}), {w})" for x,y,w in v["P"])
                       print(f"def p{i} : List Wpt := [{points}]",file=f)
-                      if os.environ["NINE_CHART_MODE"]=="shard-pilot":
+                      if os.environ["NINE_CHART_MODE"]=="shard-pilot" or (os.environ["NINE_CHART_MODE"]=="shard-full" and (st["splits"]+1)*st["support"]>250000):
                           bound=emit_sharded(f,i,code,v["P"],st["worst_cap"])
                           pr=f"weight_region_of_bound {b} p{i} {st['worst_cap']} (by decide +kernel) {bound} (by decide +kernel)"
                       else:
@@ -3723,30 +3723,65 @@ jobs:
                   section(l);section(h)
               section(rr0)
               assert sum(stats[tuple(q)][0] for q in sections)==106
+              mode=os.environ["NINE_CHART_MODE"]
               refs={};modules=[]
+              lanes=[[],[],[]]
+              costs=[0]*3
+              for k in sorted(range(len(sections)), key=lambda k:(-stats[tuple(sections[k])][3],k)):
+                  lane=min(range(3),key=lambda i:(costs[i],i))
+                  lanes[lane].append(k)
+                  costs[lane]+=max(1,stats[tuple(sections[k])][3])+20000
+              selected=range(len(sections))
+              if mode=="shard-full":
+                  idx=("nine-a","nine-b","nine-c").index(os.environ["TEN_WINDOW"])
+                  selected=sorted(lanes[idx])
+                  print("Lane estimated workloads",costs,"sizes",list(map(len,lanes)))
+              if mode=="shard-pilot":selected=[2]
               for k,q in enumerate(sections):
-                  if os.environ["NINE_CHART_MODE"]=="shard-pilot" and k!=2: continue
                   name=f"NineChartSmallPart{k:02}"
-                  write(name,q,{})
+                  if k in selected:write(name,q,{})
                   refs[tuple(q)]=f"N11Formalization.{name}.complete"
                   modules.append(name)
-              print("Complete offset interval",rr0,"generated sections",len(sections))
-              if os.environ["NINE_CHART_MODE"]=="small":
+              print("Complete offset interval",rr0,"generated sections",len(sections),"this job",len(selected))
+              if mode in ("small","shard-full"):
                   write("NineChartSmall373",rr0,refs,modules)
+              if mode=="shard-full":
+                  Path("NineChartSmallPartsManifest.txt").write_text("\n".join(modules[k] for k in selected)+"\n")
           PY
           if [ "$NINE_CHART_MODE" = small ]; then
             modules=(NineChartSmallPart*.lean NineChartSmall373.lean)
           elif [ "$NINE_CHART_MODE" = shard-pilot ]; then
             modules=(NineChartSmallPart02.lean)
+          elif [ "$NINE_CHART_MODE" = shard-full ]; then
+            modules=(NineChartSmallPart*.lean)
           else
             modules=(NineChartMixedPilot373.lean)
           fi
+          : > NineChartSmallVerified.txt
           for src in "${modules[@]}"; do
             mod="${src%.lean}"
             timeout 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
             if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
             lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+            printf '%s\n' "$mod" >> NineChartSmallVerified.txt
           done
+
+      - name: Save verified small chart lane and chart root source
+        if: ${{ !cancelled() && steps.ninechartselected.outcome != 'skipped' && contains(github.event.head_commit.message, '[nine-shard-full]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-chart-small-${{ matrix.window }}
+          path: |
+            ${{ runner.temp }}/n11/project/NineChartSmallPart*.lean
+            ${{ runner.temp }}/n11/project/NineChartSmallPart*.olean
+            ${{ runner.temp }}/n11/project/NineChartSmall373.lean
+            ${{ runner.temp }}/n11/project/NineChartSmallPartsManifest.txt
+            ${{ runner.temp }}/n11/project/NineChartSmallVerified.txt
+            ${{ runner.temp }}/n11/project/NineChartCombine373.olean
+            ${{ runner.temp }}/n11/project/NineChart373.olean
+            ${{ runner.temp }}/n11/project/NineChartLogic373.olean
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Preserve the complete small chart proof
         if: ${{ !cancelled() && steps.ninechartselected.outcome == 'success' && contains(github.event.head_commit.message, '[nine-small-chart]') }}
