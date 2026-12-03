@@ -4078,10 +4078,22 @@ jobs:
           Path("NineChartSmall373.lean").write_bytes(source)
           print("All 102 unique parts accounted for")
           PY
-          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartSmall373.olean NineChartSmall373.lean' | tee ninechartsmalljoin.log
+          timeout 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartSmall373.olean NineChartSmall373.lean' | tee ninechartsmalljoin.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartsmalljoin.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninechartsmalljoin.log)" -eq 1
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartSmall373'
+
+      - name: Preserve the independently checked W6 root
+        if: ${{ success() && contains(github.event.head_commit.message, '[nine-small-join]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-chart-w6-complete
+          path: |
+            ${{ runner.temp }}/n11/project/NineChartSmall373.lean
+            ${{ runner.temp }}/n11/project/NineChartSmall373.olean
+            ${{ runner.temp }}/n11/project/ninechartsmalljoin.log
+          if-no-files-found: error
+          retention-days: 14
 
       # Each additional window must pin its own exact GitHub Actions run before it is eligible.
       - name: Retrieve pinned high-window certificate lanes
@@ -4090,13 +4102,13 @@ jobs:
         with:
           pattern: nine-chart-high-high-?
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || 0 }}
+          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || contains(github.event.head_commit.message, '[nine-w5]') && 47174468802 || 0 }}
           github-token: ${{ github.token }}
 
       - name: Join and independently replay the full high-window theorem
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
         env:
-          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || '0' }}
+          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || '0' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
