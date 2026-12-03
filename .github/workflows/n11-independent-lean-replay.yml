@@ -20,6 +20,7 @@ jobs:
       SOURCE_COMMIT: 95d04404e97014affac768c8f2b34e25b00a6536
       MATHLIB_REV: 0df444a360eaa60ab8c11dca51a86af692955474
       LEAN_NUM_THREADS: '1'
+      PORT_ONLY: ${{ contains(github.event.head_commit.message, '[port-only]') }}
     steps:
       - name: Fetch and check frozen Lean replay assets
         run: |
@@ -67,7 +68,106 @@ jobs:
           lake exe cache get
           test "$(git -C .lake/packages/mathlib rev-parse HEAD)" = "$MATHLIB_REV"
 
+      - name: Check weighted 0.373 certificate lemmas
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > WeightedCapacity373.lean <<'LEAN'
+          import Mathlib
+          
+          /-!
+          First Lean port of the certificate logic used by the 0.373 exact replay.
+          This does not verify any particular chart, geometric reduction, or endpoint.
+          -/
+          namespace N11Formalization.WeightedCapacity373
+          open scoped BigOperators
+          
+          theorem impossible_of_weighted_cap {Witness Center : Type*}
+              [Fintype Witness] [Fintype Center]
+              (hit : Witness → Center → Prop) [∀ w c, Decidable (hit w c)]
+              (weight : Witness → ℕ) (cap : ℕ)
+              (hcap : ∀ c, (∑ w, if hit w c then weight w else 0) ≤ cap)
+              (hgap : Fintype.card Center * cap < ∑ w, weight w) :
+              ¬ (∀ w, ∃ c, hit w c) := by
+            intro covers
+            have hpoint : ∀ w, weight w ≤ ∑ c, if hit w c then weight w else 0 := by
+              intro w
+              obtain ⟨c, hc⟩ := covers w
+              have hs : (if hit w c then weight w else 0) ≤
+                  ∑ d, if hit w d then weight w else 0 :=
+                Finset.single_le_sum
+                  (f := fun d => if hit w d then weight w else 0)
+                  (fun _ _ => Nat.zero_le _) (Finset.mem_univ c)
+              simpa only [if_pos hc] using hs
+            have htotal : (∑ w, weight w) ≤ Fintype.card Center * cap := by
+              calc
+                (∑ w, weight w) ≤ ∑ w, ∑ c, if hit w c then weight w else 0 :=
+                  Finset.sum_le_sum (fun w _ => hpoint w)
+                _ = ∑ c, ∑ w, if hit w c then weight w else 0 := Finset.sum_comm
+                _ ≤ ∑ _ : Center, cap := Finset.sum_le_sum (fun c _ => hcap c)
+                _ = Fintype.card Center * cap := by simp [Nat.mul_comm]
+            exact (not_lt_of_ge htotal) hgap
+          
+          def axisGap (lo hi p : ℝ) : ℝ := max 0 (max (lo - p) (p - hi))
+          
+          theorem axisGap_le_abs {lo hi p x : ℝ} (hlo : lo ≤ x) (hhi : x ≤ hi) :
+              axisGap lo hi p ≤ |x - p| := by
+            unfold axisGap
+            refine max_le (abs_nonneg _) (max_le ?_ ?_)
+            · exact (sub_le_sub_right hlo _).trans (le_abs_self _)
+            · have h : p - hi ≤ -(x - p) := by linarith
+              exact h.trans (neg_le_abs _)
+          
+          theorem axisGap_sq_le {lo hi p x : ℝ} (hlo : lo ≤ x) (hhi : x ≤ hi) :
+              axisGap lo hi p ^ 2 ≤ (x - p) ^ 2 := by
+            have hg := axisGap_le_abs (p := p) hlo hhi
+            have hn : 0 ≤ axisGap lo hi p := le_max_left 0 _
+            simpa only [sq_abs] using (pow_le_pow_left₀ hn hg 2)
+          
+          def InBox (xl xh yl yh x y : ℝ) : Prop :=
+            xl ≤ x ∧ x ≤ xh ∧ yl ≤ y ∧ y ≤ yh
+          
+          theorem box_distance_lower_bound {xl xh yl yh px py x y : ℝ}
+              (h : InBox xl xh yl yh x y) :
+              axisGap xl xh px ^ 2 + axisGap yl yh py ^ 2 ≤ (x - px) ^ 2 + (y - py) ^ 2 :=
+            add_le_add (axisGap_sq_le h.1 h.2.1) (axisGap_sq_le h.2.2.1 h.2.2.2)
+          
+          theorem split_four_sound {xl xh yl yh xm ym x y : ℝ} {P : Prop}
+              (h : InBox xl xh yl yh x y)
+              (hll : InBox xl xm yl ym x y → P) (hlh : InBox xl xm ym yh x y → P)
+              (hhl : InBox xm xh yl ym x y → P) (hhh : InBox xm xh ym yh x y → P) : P := by
+            by_cases hx : x ≤ xm <;> by_cases hy : y ≤ ym
+            · exact hll ⟨h.1, hx, h.2.2.1, hy⟩
+            · exact hlh ⟨h.1, hx, (lt_of_not_ge hy).le, h.2.2.2⟩
+            · exact hhl ⟨(lt_of_not_ge hx).le, h.2.1, h.2.2.1, hy⟩
+            · exact hhh ⟨(lt_of_not_ge hx).le, h.2.1, (lt_of_not_ge hy).le, h.2.2.2⟩
+          
+          theorem box_hit_mass_le {W : Type*} [Fintype W] (w : W → ℕ)
+              (px py : W → ℝ) {xl xh yl yh x y r2 : ℝ} (h : InBox xl xh yl yh x y) :
+              (∑ p, if (x - px p)^2 + (y - py p)^2 ≤ r2 then w p else 0) ≤
+              ∑ p, if axisGap xl xh (px p)^2 + axisGap yl yh (py p)^2 ≤ r2 then w p else 0 := by
+            apply Finset.sum_le_sum
+            intro p _
+            by_cases near : (x - px p)^2 + (y - py p)^2 ≤ r2
+            · have keep : axisGap xl xh (px p)^2 + axisGap yl yh (py p)^2 ≤ r2 :=
+                (box_distance_lower_bound h).trans near
+              simp only [if_pos near, if_pos keep, le_refl]
+            · rw [if_neg near]
+              exact Nat.zero_le _
+          
+          #print axioms impossible_of_weighted_cap
+          #print axioms box_distance_lower_bound
+          #print axioms split_four_sound
+          #print axioms box_hit_mass_le
+          end N11Formalization.WeightedCapacity373
+          LEAN
+          lake env lean -j1 -o WeightedCapacity373.olean WeightedCapacity373.lean | tee weighted.log
+          ! grep -E 'sorryAx|Lean\.ofReduce|native_decide' weighted.log
+          test "$(grep -c 'depends on axioms' weighted.log)" -eq 4
+          lake env leanchecker -v WeightedCapacity373
+
       - name: Compile 884 modules serially and check the kernel
+        if: env.PORT_ONLY != 'true'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -75,7 +175,7 @@ jobs:
           lake env bash "$RUNNER_TEMP/n11/lean-src/replay.sh"
 
       - name: Report compiled module count and endpoint evidence
-        if: always()
+        if: always() && env.PORT_ONLY != 'true'
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/n11/replay-tmp"
