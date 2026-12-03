@@ -3265,7 +3265,7 @@ jobs:
               (cx i)^2+(cy i)^2 ≤ (627/1000:ℝ)^2 := by
             let m := rho (cx i) (cy i)
             have hm : m^2 = (cx i)^2+(cy i)^2 := rho_sq _ _
-            have h1 : m ≤ 1 := le_of_squares (by norm_num) (hm.trans_le hn)
+            have h1 : m ≤ 1 := le_of_squares (by norm_num) (hm.trans_le (by simpa using hn))
             by_contra! hbad
             have hl : (627/1000:ℝ) ≤ m := by
               by_contra! ht
@@ -3351,7 +3351,7 @@ jobs:
               · exact Or.inl hkj
               exact Or.inr (Or.inr (hen k hki hkj))
           
-          theorem reflect_state {e u v : ℝ} (q : State e u v) : State e u (-v) := by
+          noncomputable def reflect_state {e u v : ℝ} (q : State e u v) : State e u (-v) := by
             refine ⟨q.X, fun i => -q.Y i, ?_, ?_, ?_, ?_⟩
             · simpa only [neg_sq] using q.nearest
             · simpa only [neg_sq] using q.inner
@@ -3369,7 +3369,7 @@ jobs:
               (normed : ∀ k, (cx k)^2+(cy k)^2 ≤ 1)
               (cover : Covers11 cx cy (373/1000))
               (hc : (outerSet cx cy (373/1000)).card = 9) :
-              ∃ e u v : ℝ, 0 ≤ e ∧ e ≤ 3730000 ∧ 0 ≤ v ∧ State e u v := by
+              ∃ e u v : ℝ, 0 ≤ e ∧ e ≤ 3730000 ∧ 0 ≤ v ∧ Nonempty (State e u v) := by
             obtain ⟨i,j,en,hj,hi,hn,ht,he⟩ := partition_nine cx cy cover hc
             obtain ⟨a,b,hab,hax,hay⟩ := polar_center (cx i) (cy i)
             let X (k : Fin 11) := (10000000:ℝ)*rotX a b (cx k) (cy k)
@@ -3419,8 +3419,8 @@ jobs:
                 · exact Or.inr (Or.inl hit)
                 · exact Or.inr (Or.inr ⟨t,by simpa only [Function.comp_apply,ht'] using hit⟩)
             by_cases hv : 0 ≤ Y j
-            · exact ⟨e,X j,Y j,h0,hb,hv,q⟩
-            · exact ⟨e,X j,-Y j,h0,hb,by linarith only [lt_of_not_ge hv],reflect_state q⟩
+            · exact ⟨e,X j,Y j,h0,hb,hv,⟨q⟩⟩
+            · exact ⟨e,X j,-Y j,h0,hb,by linarith only [lt_of_not_ge hv],⟨reflect_state q⟩⟩
           
           #print axioms inner_of_not_touch
           #print axioms partition_nine
