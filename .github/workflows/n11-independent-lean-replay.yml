@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   lean-kernel-replay:
+    if: ${{ !contains(github.event.head_commit.message, '[nine-join-prep]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 330 || 180 }}
     strategy:
@@ -2781,7 +2782,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineShellPilot373'
 
       - name: Fetch the independently checked angle table for the continuous row
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]')) }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-join]')) }}
         uses: actions/download-artifact@v4
         with:
           name: nine-angle-kernel-modules
@@ -3238,7 +3239,7 @@ jobs:
           timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') && !contains(github.event.head_commit.message, '[nine-low-join]') && !contains(github.event.head_commit.message, '[nine-small-join]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3889,6 +3890,147 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninelowglue.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninelowglue.log)" -eq 2
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineLowGlue373'
+
+      - name: Retrieve three pinned checked high-offset lanes
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-small-join]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-small-nine-?
+          path: ${{ runner.temp }}/n11/high-small
+          run-id: 47126196691
+          github-token: ${{ github.token }}
+
+      - name: Confirm and join the complete high-offset interval
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-small-join]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          export SMALL_CHART_DIR="$RUNNER_TEMP/n11/high-small"
+          python3 - <<'PY'
+          import os,shutil
+          from pathlib import Path
+          root=Path(os.environ["SMALL_CHART_DIR"])
+          expected={f"NineChartSmallPart{i:02}" for i in range(102)}
+          checked=set()
+          source=None
+          for lane in ("nine-a","nine-b","nine-c"):
+              folder=root/f"nine-chart-small-{lane}"
+              manifest=(folder/"NineChartSmallPartsManifest.txt").read_text().splitlines()
+              verified=(folder/"NineChartSmallVerified.txt").read_text().splitlines()
+              assert len(manifest)==len(set(manifest)) and sorted(manifest)==sorted(verified),lane
+              assert set(verified)<=expected and not checked.intersection(verified),lane
+              checked.update(verified)
+              for mod in verified:
+                  shutil.copyfile(folder/(mod+".olean"),mod+".olean")
+              root_file=(folder/"NineChartSmall373.lean").read_bytes()
+              if source is None:source=root_file
+              assert source==root_file,lane
+          assert checked==expected
+          Path("NineChartSmall373.lean").write_bytes(source)
+          print("All 102 unique parts accounted for")
+          PY
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartSmall373.olean NineChartSmall373.lean' | tee ninechartsmalljoin.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartsmalljoin.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninechartsmalljoin.log)" -eq 1
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartSmall373'
+
+      - name: Retrieve the verified low-offset row modules
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-join]') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: nine-low-window0-rows
+          path: ${{ runner.temp }}/n11/low-w0
+          run-id: 47134976395
+          github-token: ${{ github.token }}
+
+      - name: Compose the complete first low-offset obstruction
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-join]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          export W0_PROOF_DIR="$RUNNER_TEMP/n11/low-w0"
+          python3 - <<'PY'
+          import json,os,shutil
+          from pathlib import Path
+          p=Path("nine-fourier-input")
+          j=next(v for v in (json.loads(f.read_bytes()) for f in p.glob("fourier/*.json")) if v["el"]==0 and v["eh"]==700000 and v["p"] is None)
+          assert j["el"]==0 and j["eh"]==700000 and j["q"]==9 and len(j["rings"])==32
+          dep=Path(os.environ["W0_PROOF_DIR"])
+          wanted={f"NineLowW0T{ty}P{k:02}" for ty,rows in enumerate(j["cells"]) for k in range(len(rows))}
+          assert len(wanted)==53
+          run=(dep/"NineLowW0Verified.txt").read_text().splitlines()
+          assert len(run)==53 and set(run)==wanted
+          for mod in sorted(wanted):
+              shutil.copyfile(dep/(mod+".olean"),mod+".olean")
+          R=lambda x,d:f"(({x}:ℝ)/{d})"
+          f=Path("NineLowFirstComplete373.lean").open("w")
+          print("import NineLowGlue373\nimport NineTrig373",file=f)
+          for mod in sorted(wanted):print("import "+mod,file=f)
+          print("namespace N11Formalization.NineLowFirstComplete373",file=f)
+          print("open scoped BigOperators\nopen NineLowGlue373 NineChartCombine373",file=f)
+          print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
+          ref="N11Formalization.NineLowW0T0P00"
+          fmt={"s":"s","A":"A","B":"B","C":"C"}
+          for part,col in fmt.items():
+              print(f"noncomputable def {part} (i : Fin 32) : ℝ := (({ref}.cell i).{col}:ℝ)",file=f)
+          endpoints=[(6270000,10000000),(0,700000),(0,6270000)]
+          for ty,rows in enumerate(j["cells"]):
+              lo,endpoint=endpoints[ty]
+              cap=R(j["cap"][ty],10**9)
+              dval="0" if ty==1 else "d"
+              left="(1:ℝ)" if ty==1 else "(-1:ℝ)"
+              right="(1:ℝ)"
+              for k,(hi,z,codes) in enumerate(rows):
+                  assert z==10**6 and len(codes)==32
+                  mod=f"N11Formalization.NineLowW0T{ty}P{k:02}"
+                  for part,col in fmt.items():
+                      print(f"theorem equ{ty}_{k}_{part} : (fun i : Fin 32 => (({mod}.cell i).{col}:ℝ)) = {part} := by",file=f)
+                      print("  funext i\n  fin_cases i <;> rfl",file=f)
+                  print(f"theorem row{ty}_{k} (m d : ℝ) (hl : {R(lo,10**7)} ≤ m) (hh : m ≤ {R(hi,10**7)}) :",file=f)
+                  print(f"    RowResult s A B C m {dval} {cap} := by",file=f)
+                  print("  have hm : 0 ≤ m := by linarith only [hl]",file=f)
+                  print(f"  have h := {mod}.bound m {dval} hm (by simpa [{mod}.lo] using hl) (by simpa [{mod}.hi] using hh)",file=f)
+                  if ty==1:
+                      print(f"    (by norm_num [{mod}.leftCos]) (by norm_num [{mod}.rightCos])",file=f)
+                  else:
+                      print(f"    (by simpa [{mod}.leftCos] using Real.neg_one_le_cos d) (by simpa [{mod}.rightCos] using Real.cos_le_one d)",file=f)
+                  print(f"  refine ⟨fun i => ({mod}.cell i).δ, ?_, ?_⟩",file=f)
+                  print(f"  · intro i\n    refine ⟨({mod}.good i).2.2.1,({mod}.good i).2.2.2.1,?_⟩",file=f)
+                  print(f"    change _ ∨ 2*m*s i*Real.cos ({mod}.cell i).δ ≤ m^2+(s i)^2-(373/1000:ℝ)^2",file=f)
+                  print(f"    rw [←equ{ty}_{k}_s]\n    exact h.1 i",file=f)
+                  print(f"  · rw [←equ{ty}_{k}_A,←equ{ty}_{k}_B,←equ{ty}_{k}_C]",file=f)
+                  print(f"    simpa [{mod}.cap] using h.2",file=f)
+                  lo=hi
+              assert lo==endpoint
+              lo=endpoints[ty][0]
+              ds=[lo]+[r[0] for r in rows]
+              def tree(a,b):
+                  if a+1==b:return f"(fun m => row{ty}_{a} m d)"
+                  m=(a+b)//2
+                  return f"(join_rows (mid := {R(ds[m],10**7)}) {tree(a,m)} {tree(m,b)})"
+              print(f"theorem group{ty} (d : ℝ) : ∀ m, {R(lo,10**7)} ≤ m → m ≤ {R(endpoint,10**7)} → RowResult s A B C m {dval} {cap} :=",file=f)
+              print("  "+tree(0,len(rows)),file=f)
+          print("theorem annihilate (e u v : ℝ) (q : State e u v) (he : 0 ≤ e) (hu : e ≤ 700000)",file=f)
+          print("    (unit : ∀ k, (q.X k)^2+(q.Y k)^2 ≤ (10000000:ℝ)^2) : False := by",file=f)
+          print("  refine low_window_impossible q unit 0 (7/100) "+" ".join(R(c,10**9) for c in j["cap"])+" (by norm_num)",file=f)
+          print("    (by linarith only [he]) (by linarith only [hu]) s A B C ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_",file=f)
+          for col in ["s","s","s","A,B,C"]:
+              print(f"  · intro i; fin_cases i <;> norm_num [{col},{ref}.cell]",file=f)
+          print("  · intro m d hl hh; exact group0 d m (by simpa using hl) (by simpa using hh)",file=f)
+          print("  · intro m hl hh; exact group1 0 m (by simpa using hl) (by simpa using hh)",file=f)
+          print("  · intro m d hl hh; exact group2 d m (by simpa using hl) (by simpa using hh)",file=f)
+          print(f"  · have hm : (∑ i : Fin 32, ({ref}.cell i).A) = ({j['mass']}:ℚ) := by decide +kernel",file=f)
+          print("    have hm' := congrArg (fun x : ℚ => (x:ℝ)) hm",file=f)
+          print("    push_cast at hm'\n    change (∑ i, A i) = _ at hm'\n    rw [hm']",file=f)
+          print("    nlinarith only [N11Formalization.NineTrig373.pi_bracket.1]",file=f)
+          print("#print axioms annihilate\nend N11Formalization.NineLowFirstComplete373",file=f)
+          f.close()
+          print("Combined each of the 53 verified rows")
+          PY
+          timeout 1800s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineLowFirstComplete373.olean NineLowFirstComplete373.lean' | tee ninew0join.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninew0join.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninew0join.log)" -eq 1
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineLowFirstComplete373'
 
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
