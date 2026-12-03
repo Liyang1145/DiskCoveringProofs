@@ -1,0 +1,89 @@
+name: N11 independent Lean replay
+
+on:
+  push:
+    branches: [dot/n11-independent-lean-replay-20261203]
+    paths: [.github/workflows/n11-independent-lean-replay.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-kernel-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      SOURCE_COMMIT: 95d04404e97014affac768c8f2b34e25b00a6536
+      MATHLIB_REV: 0df444a360eaa60ab8c11dca51a86af692955474
+      LEAN_NUM_THREADS: '1'
+    steps:
+      - name: Fetch and check frozen Lean replay assets
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p n11/{lean-src,toolchain,project,replay-tmp,mathlib-cache}
+          cd n11
+          curl --fail --silent --show-error --location --retry 3 --max-time 240 \
+            "https://raw.githubusercontent.com/Liyang1145/DiskCoveringProofs/$SOURCE_COMMIT/assets/replay/n11-independent-20261203/n11-strict-global-37078-upper56-independent.tar.gz" \
+            -o lean-src.tar.gz
+          # This is the hash of the fixed Git blob (3a85d26...), not the
+          # one-digit mismatch in that commit's outer SHA256SUMS.
+          echo '92444ba8dc8db2314159e7ad6c1f10a35efc6cf1b53183357628b462c3d0e146  lean-src.tar.gz' | sha256sum -c -
+          test "$(git hash-object lean-src.tar.gz)" = 3a85d26c0d291f58bef5ddc28af5c20e4ad6957e
+          tar -xzf lean-src.tar.gz -C lean-src
+          (cd lean-src; sha256sum -c SHA256 >/dev/null)
+          test "$(wc -l < lean-src/MODULES)" -eq 884
+          curl --fail --silent --show-error --location --retry 3 --max-time 600 \
+            'https://github.com/leanprover/lean4/releases/download/v4.33.1/lean-4.33.1-linux.tar.zst' \
+            -o toolchain.tar.zst
+          tar --zstd -xf toolchain.tar.zst --strip-components=1 -C toolchain
+          rm toolchain.tar.zst
+          curl --fail --silent --show-error --location --retry 3 --max-time 240 \
+            'https://github.com/Liyang1145/DiskCoveringProofs/releases/download/proof-assets-core-20261014/n11-wip-0001.zip' \
+            -o wip.zip
+          echo '378b6501c77f279c4141c0844ed74b2754883a000fb8c86a15e8b38befe45367  wip.zip' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile("wip.zip") as z:
+              for filename in ("lean-toolchain", "lakefile.toml", "lake-manifest.json"):
+                  member, = [p for p in z.namelist() if p.endswith("/lean/" + filename)]
+                  (Path("project") / filename).write_bytes(z.read(member))
+          PY
+          rm wip.zip
+          echo "$RUNNER_TEMP/n11/toolchain/bin" >> "$GITHUB_PATH"
+
+      - name: Install pinned Mathlib cache
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          lean --version
+          test "$(cat lean-toolchain | tr -d '\r\n')" = 'leanprover/lean4:v4.33.1'
+          export MATHLIB_CACHE_DIR="$RUNNER_TEMP/n11/mathlib-cache"
+          lake exe cache get
+          test "$(git -C .lake/packages/mathlib rev-parse HEAD)" = "$MATHLIB_REV"
+
+      - name: Compile 884 modules serially and check the kernel
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          export TMPDIR="$RUNNER_TEMP/n11/replay-tmp"
+          lake env bash "$RUNNER_TEMP/n11/lean-src/replay.sh"
+
+      - name: Report compiled module count and endpoint evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/n11/replay-tmp"
+          if [ ! -d "$root" ]; then
+            echo "Lean replay did not reach compilation." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          count="$(find "$root" -type f -name '*.olean' | wc -l)"
+          echo "Compiled modules: $count / 884" | tee -a "$GITHUB_STEP_SUMMARY"
+          find "$root" -type f \( -name kernel -o -name CReplay37078.log \) -exec cat {} +
+          echo "Scope: frozen unrestricted 0.37078 lower endpoint and explicit 56-digit upper bound; does not prove exact optimality or a Lean 0.373 lower bound." >> "$GITHUB_STEP_SUMMARY"
