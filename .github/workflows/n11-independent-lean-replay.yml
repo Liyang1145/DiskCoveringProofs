@@ -2693,104 +2693,92 @@ jobs:
           test "$(grep -c 'depends on axioms' ninebins.log)" -eq 3
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierBins373'
 
-      - name: Check one frozen two-inner-disk weight certificate
+      - name: Connect Fourier shell caps and check a frozen row in rational arithmetic
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
-          cat > NineChart373.lean <<'LEAN'
-          import TenWindow373
-          namespace N11Formalization.NineChart373
-          open WeightedCapacity373 TenBoxes373 ClippedTree373
-          def twoWitnessOK (S R : ℤ) (E F : Box) (p : Wpt) : Bool :=
-            decide (p.1^2+p.2.1^2 ≤ S^2) && !keep E R p && !keep F R p
+          cat > NineFourierShell373.lean <<'LEAN'
+          import NineFourierBins373
+          import NineRounding373
+          namespace N11Formalization.NineFourierShell373
+          open NineFourierGeometry373 NineFourierAlgebra373 NineFourierBins373 NineRounding373
 
-          theorem miss_of_not_keep (E : Box) (R : ℤ) (p : Wpt) (x y : ℝ)
-              (h : E.In x y) (hn : keep E R p = false) :
-              (R:ℝ)^2 < (x-p.1)^2+(y-p.2.1)^2 := by
-            unfold keep at hn
-            exact integer_gap_cannot_hit h (lt_of_not_ge (of_decide_eq_false hn))
+          theorem certified_slot_width (s r l h cp : ℚ) (m δ : ℝ)
+              (hm : 0 ≤ m) (hs : 0 ≤ (s:ℝ)) (hl : (l:ℝ) ≤ m) (hh : m ≤ (h:ℝ))
+              (hc : |Real.cos δ-(cp:ℝ)| ≤ 1/1000000000)
+              (ok : widthOK s r (min 1 (cp+1/1000000000)) l h = true) :
+              2*m*(s:ℝ)*Real.cos δ ≤ m^2+(s:ℝ)^2-(r:ℝ)^2 := by
+            apply widthOK_sound s r _ l h m _ hm hs hl hh _ ok
+            have hup := upper_cos_from_rounding δ (cp:ℝ) (1/1000000000) hc
+            have he : (↑(min 1 (cp+1/1000000000) : ℚ):ℝ) = min 1 ((cp:ℝ)+1/1000000000) := by
+              push_cast <;> rfl
+            rwa [he]
 
-          theorem chart_impossible (S R : ℤ) (E F b : Box) (ps : List Wpt) (cap : ℕ) (tree : Tree)
-              (wok : ps.all (twoWitnessOK S R E F) = true)
-              (checked : verify (S-R) (S+R) R cap tree b ps = true)
-              (gap : 9*cap < total ps)
-              (u v w z : ℝ) (he : E.In u v) (hf : F.In w z)
-              (X Y : Fin 9 → ℝ)
-              (hcent : ∀ i, b.In (X i) (Y i) ∧
-                (↑(S-R) : ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (↑(S+R) : ℝ)^2)
-              (cover : ∀ x y : ℝ, x^2+y^2 ≤ (S:ℝ)^2 →
-                (u-x)^2+(v-y)^2 ≤ (R:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (R:ℝ)^2 ∨
-                  ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (R:ℝ)^2) : False := by
-            apply impossible_list_mass ps X Y R cap
-            · intro p hp
-              have hw := List.all_eq_true.mp wok p hp
-              simp only [twoWitnessOK, Bool.and_eq_true] at hw
-              have hd : p.1^2+p.2.1^2 ≤ S^2 := of_decide_eq_true hw.1.1
-              have hd' : (p.1:ℝ)^2+(p.2.1:ℝ)^2 ≤ (S:ℝ)^2 := by exact_mod_cast hd
-              have h₁ := miss_of_not_keep E R p u v he (by simpa using hw.1.2)
-              have h₂ := miss_of_not_keep F R p w z hf (by simpa using hw.2)
-              exact ((cover p.1 p.2.1 hd').resolve_left (not_le_of_gt h₁)).resolve_left (not_le_of_gt h₂)
-            · intro i
-              exact verify_sound _ _ _ _ _ _ _ checked (X i) (Y i) (hcent i).1 (hcent i).2.1 (hcent i).2.2
-            · simpa using gap
-          #print axioms chart_impossible
-          end N11Formalization.NineChart373
+          def coeffA {κ : Type*} [Fintype κ] (A B C H : κ → ℚ) : ℚ :=
+            ∑ k, (A k*H k+(|B k|+4*|C k|)/1000000000)
+
+          def coeffB {κ : Type*} [Fintype κ] (B V : κ → ℚ) : ℚ := ∑ k, B k*V k
+
+          theorem certified_shell_cap {κ : Type*} [Fintype κ]
+              (A B C angleUp sp cp sc : κ → ℚ) (δ : κ → ℝ)
+              (d : ℝ) (l u cap : ℚ) (hA : ∀ k, 0 ≤ (A k:ℝ))
+              (hδ : ∀ k, δ k ≤ (angleUp k:ℝ))
+              (hs : ∀ k, |Real.sin (δ k)-(sp k:ℝ)| ≤ 1/1000000000)
+              (hc : ∀ k, |Real.cos (δ k)-(cp k:ℝ)| ≤ 1/1000000000)
+              (hcp : ∀ k, |(cp k:ℝ)| ≤ 1)
+              (hfloor : ∀ k, |(sp k:ℝ)*(cp k:ℝ)-(sc k:ℝ)| ≤ 1/1000000000)
+              (hl : (l:ℝ) ≤ Real.cos d) (hu : Real.cos d ≤ (u:ℝ))
+              (ok : quadOK (coeffA A B C angleUp) (coeffB B sp) (coeffB C sc) cap l u = true) :
+              (∑ k, arcContribution (A k:ℝ) (B k:ℝ) (C k:ℝ) d (δ k)) ≤ (cap:ℝ) := by
+            have hr := sum_rounded_arcs (fun k => (A k:ℝ)) (fun k => (B k:ℝ)) (fun k => (C k:ℝ))
+              δ (fun k => (angleUp k:ℝ)) (fun k => (sp k:ℝ)) (fun k => (cp k:ℝ)) (fun k => (sc k:ℝ))
+              d (1/1000000000) (by norm_num) hA hδ hs hc hcp hfloor
+            have hb := quadOK_sound (coeffA A B C angleUp) (coeffB B sp) (coeffB C sc) cap l u
+              (Real.cos d) hl hu ok
+            unfold coeffA coeffB at hb
+            push_cast at hb
+            exact hr.trans (by simpa only [div_eq_mul_inv, one_mul] using hb)
+
+          #print axioms certified_slot_width
+          #print axioms certified_shell_cap
+          end N11Formalization.NineFourierShell373
           LEAN
-          timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
-          mkdir -p nine-chart-input
-          tar -xf ten-archive.tar.gz -C nine-chart-input --wildcards 'twoexact.py' 'charts/e1050000-1275000/weights/*.json'
+          timeout 150s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineFourierShell373.olean NineFourierShell373.lean' | tee nineshell.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' nineshell.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' nineshell.log)" -eq 2
           python3 - <<'PY'
           import json,sys
           from pathlib import Path
-          root=Path("nine-chart-input")
-          sys.path.insert(0,str(root))
-          from twoexact import audit
-          paths=sorted((root/"charts/e1050000-1275000/weights").glob("*.json"))
-          assert len(paths)==453
-          raw=json.loads(paths[0].read_bytes())
-          j=raw["case"]
-          assert raw["box"] == j["E"][:2]+j["F"] and j["E"][2:] == [0,0]
-          S,R=j["S"],j["R"]
-          assert (S,R,j["nouter"]) == (10000000,3730000,9)
-          code,stats=audit(j,raw['tree'])
-          assert stats == raw['stats']
-          pos=0
-          def tree(q):
-              global pos
-              tag=code[pos]
-              pos+=1
-              if tag=="o": return ".empty"
-              if tag=="l": return ".leaf"
-              assert tag=="s"
-              a,b,c,d=q
-              x=(a+b)//2
-              y=(c+d)//2
-              children=((a,x,c,y),(a,x,y,d),(x,b,c,y),(x,b,y,d))
-              return f"(.split ({x}) ({y}) "+" ".join(tree(child) for child in children)+")"
-          b=(-S-R,S+R,-S-R,S+R)
-          t=tree(b)
-          assert pos==len(code)
-          def tup(seq): return "⟨"+", ".join(f"({x})" for x in seq)+"⟩"
-          with open("NineChartPilot373.lean","w") as f:
-              print("import NineChart373\nnamespace N11Formalization.NineChartPilot373\nopen WeightedCapacity373 TenBoxes373 ClippedTree373 NineChart373",file=f)
-              print("set_option maxRecDepth 20000\nset_option maxHeartbeats 0",file=f)
-              for name,box in [("eBox",j["E"]),("fBox",j["F"]),("outer",b)]:
-                  print(f"def {name} : Box := "+tup(box),file=f)
-              print("def ps : List Wpt := ["+",\n".join("("+f"({x}), ({y}), {w}"+")" for x,y,w in j["P"])+"]",file=f)
-              print(f"def qtree : Tree := {t}",file=f)
-              print(f"def cap : ℕ := {stats['worst_cap']}",file=f)
-              print("theorem hw : ps.all (twoWitnessOK 10000000 3730000 eBox fBox) = true := by decide +kernel",file=f)
-              print("theorem hv : verify 6270000 13730000 3730000 cap qtree outer ps = true := by decide +kernel",file=f)
-              print("theorem gap : 9*cap < total ps := by decide +kernel",file=f)
-              print("theorem frozen_impossible : ∀ (u v w z : ℝ), eBox.In u v → fBox.In w z → ∀ (X Y : Fin 9 → ℝ), (∀ i, outer.In (X i) (Y i) ∧ (6270000:ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (13730000:ℝ)^2) → (∀ x y : ℝ, x^2+y^2 ≤ (10000000:ℝ)^2 → (u-x)^2+(v-y)^2 ≤ (3730000:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (3730000:ℝ)^2 ∨ ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (3730000:ℝ)^2) → False := by\n  exact chart_impossible 10000000 3730000 eBox fBox outer ps cap qtree hw hv gap",file=f)
-              print("#print axioms frozen_impossible\nend N11Formalization.NineChartPilot373", file=f)
-          print(paths[0].name, stats)
+          data=Path("nine-fourier-input")
+          sys.path.insert(0,str(data))
+          from fourier import trig,D,R,T,U,Z,PHI
+          path=data/"fourier/onepair-0.373-0.0-0.07-9-3200-2-1.json"
+          j=json.loads(path.read_bytes())
+          l=D-R
+          h,z,angles=j["cells"][0][0]
+          aa=bb=cc=0
+          f=Path("NineShellPilot373.lean").open("w")
+          print("import NineFourierShell373\nnamespace N11Formalization.NineShellPilot373\nopen NineFourierBins373",file=f)
+          print("set_option maxRecDepth 20000\nset_option maxHeartbeats 0",file=f)
+          print("def widths : List Bool := [",file=f)
+          for (s,A,B,C),a in zip(j["rings"],angles,strict=True):
+              ss,co=trig(a)
+              if a>=0:
+                  c=min(T,co+1)
+                  print(f"  widthOK (({s}:ℚ)/{D}) (({R}:ℚ)/{D}) (({c}:ℚ)/{T}) (({l}:ℚ)/{D}) (({h}:ℚ)/{D}),", file=f)
+              aa+=A*(PHI if a==-1 else a*(T//U))+abs(B)+4*abs(C)
+              bb+=B*ss
+              cc+=C*(ss*co//T)
+          print("  true]",file=f)
+          print("theorem allWidths : widths.all id = true := by decide +kernel",file=f)
+          print(f"theorem cap : quadOK (({aa}:ℚ)/{T}) (({bb}:ℚ)/{T}) (({cc}:ℚ)/{T}) (({j['cap'][0]}:ℚ)/{T}) (-1) (({z}:ℚ)/{Z}) = true := by decide +kernel",file=f)
+          print("#print axioms allWidths\n#print axioms cap\nend N11Formalization.NineShellPilot373",file=f)
+          f.close()
           PY
-          timeout 200s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartPilot373.olean NineChartPilot373.lean' | tee ninechartpilot.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
-          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
+          timeout 140s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineShellPilot373.olean NineShellPilot373.lean' | tee nineshellpilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' nineshellpilot.log; then exit 1; fi
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineShellPilot373'
 
       - name: Check binary chart subdivision and logic-only obstructions
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
@@ -2940,6 +2928,109 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartlogic.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninechartlogic.log)" -eq 7
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartLogic373'
+
+      - name: Check one frozen two-inner-disk weight certificate
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineChart373.lean <<'LEAN'
+          import TenWindow373
+          namespace N11Formalization.NineChart373
+          open WeightedCapacity373 TenBoxes373 ClippedTree373
+          def twoWitnessOK (S R : ℤ) (E F : Box) (p : Wpt) : Bool :=
+            decide (p.1^2+p.2.1^2 ≤ S^2) && !keep E R p && !keep F R p
+
+          theorem miss_of_not_keep (E : Box) (R : ℤ) (p : Wpt) (x y : ℝ)
+              (h : E.In x y) (hn : keep E R p = false) :
+              (R:ℝ)^2 < (x-p.1)^2+(y-p.2.1)^2 := by
+            unfold keep at hn
+            exact integer_gap_cannot_hit h (lt_of_not_ge (of_decide_eq_false hn))
+
+          theorem chart_impossible (S R : ℤ) (E F b : Box) (ps : List Wpt) (cap : ℕ) (tree : Tree)
+              (wok : ps.all (twoWitnessOK S R E F) = true)
+              (checked : verify (S-R) (S+R) R cap tree b ps = true)
+              (gap : 9*cap < total ps)
+              (u v w z : ℝ) (he : E.In u v) (hf : F.In w z)
+              (X Y : Fin 9 → ℝ)
+              (hcent : ∀ i, b.In (X i) (Y i) ∧
+                (↑(S-R) : ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (↑(S+R) : ℝ)^2)
+              (cover : ∀ x y : ℝ, x^2+y^2 ≤ (S:ℝ)^2 →
+                (u-x)^2+(v-y)^2 ≤ (R:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (R:ℝ)^2 ∨
+                  ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (R:ℝ)^2) : False := by
+            apply impossible_list_mass ps X Y R cap
+            · intro p hp
+              have hw := List.all_eq_true.mp wok p hp
+              simp only [twoWitnessOK, Bool.and_eq_true] at hw
+              have hd : p.1^2+p.2.1^2 ≤ S^2 := of_decide_eq_true hw.1.1
+              have hd' : (p.1:ℝ)^2+(p.2.1:ℝ)^2 ≤ (S:ℝ)^2 := by exact_mod_cast hd
+              have h₁ := miss_of_not_keep E R p u v he (by simpa using hw.1.2)
+              have h₂ := miss_of_not_keep F R p w z hf (by simpa using hw.2)
+              exact ((cover p.1 p.2.1 hd').resolve_left (not_le_of_gt h₁)).resolve_left (not_le_of_gt h₂)
+            · intro i
+              exact verify_sound _ _ _ _ _ _ _ checked (X i) (Y i) (hcent i).1 (hcent i).2.1 (hcent i).2.2
+            · simpa using gap
+          #print axioms chart_impossible
+          end N11Formalization.NineChart373
+          LEAN
+          timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
+          mkdir -p nine-chart-input
+          tar -xf ten-archive.tar.gz -C nine-chart-input --wildcards 'twoexact.py' 'charts/e1050000-1275000/weights/*.json'
+          python3 - <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path("nine-chart-input")
+          sys.path.insert(0,str(root))
+          from twoexact import audit
+          paths=sorted((root/"charts/e1050000-1275000/weights").glob("*.json"))
+          assert len(paths)==453
+          candidates=[(p,json.loads(p.read_bytes())) for p in paths]
+          def work(item):
+              st=item[1]["stats"]
+              return (st["splits"]+1)*st["support"]
+          picked,raw=min(candidates,key=work)
+          j=raw["case"]
+          assert raw["box"] == j["E"][:2]+j["F"] and j["E"][2:] == [0,0]
+          S,R=j["S"],j["R"]
+          assert (S,R,j["nouter"]) == (10000000,3730000,9)
+          code,stats=audit(j,raw['tree'])
+          assert stats == raw['stats']
+          pos=0
+          def tree(q):
+              global pos
+              tag=code[pos]
+              pos+=1
+              if tag=="o": return ".empty"
+              if tag=="l": return ".leaf"
+              assert tag=="s"
+              a,b,c,d=q
+              x=(a+b)//2
+              y=(c+d)//2
+              children=((a,x,c,y),(a,x,y,d),(x,b,c,y),(x,b,y,d))
+              return f"(.split ({x}) ({y}) "+" ".join(tree(child) for child in children)+")"
+          b=(-S-R,S+R,-S-R,S+R)
+          t=tree(b)
+          assert pos==len(code)
+          def tup(seq): return "⟨"+", ".join(f"({x})" for x in seq)+"⟩"
+          with open("NineChartPilot373.lean","w") as f:
+              print("import NineChart373\nnamespace N11Formalization.NineChartPilot373\nopen WeightedCapacity373 TenBoxes373 ClippedTree373 NineChart373",file=f)
+              print("set_option maxRecDepth 20000\nset_option maxHeartbeats 0",file=f)
+              for name,box in [("eBox",j["E"]),("fBox",j["F"]),("outer",b)]:
+                  print(f"def {name} : Box := "+tup(box),file=f)
+              print("def ps : List Wpt := ["+",\n".join("("+f"({x}), ({y}), {w}"+")" for x,y,w in j["P"])+"]",file=f)
+              print(f"def qtree : Tree := {t}",file=f)
+              print(f"def cap : ℕ := {stats['worst_cap']}",file=f)
+              print("theorem hw : ps.all (twoWitnessOK 10000000 3730000 eBox fBox) = true := by decide +kernel",file=f)
+              print("theorem hv : verify 6270000 13730000 3730000 cap qtree outer ps = true := by decide +kernel",file=f)
+              print("theorem gap : 9*cap < total ps := by decide +kernel",file=f)
+              print("theorem frozen_impossible : ∀ (u v w z : ℝ), eBox.In u v → fBox.In w z → ∀ (X Y : Fin 9 → ℝ), (∀ i, outer.In (X i) (Y i) ∧ (6270000:ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (13730000:ℝ)^2) → (∀ x y : ℝ, x^2+y^2 ≤ (10000000:ℝ)^2 → (u-x)^2+(v-y)^2 ≤ (3730000:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (3730000:ℝ)^2 ∨ ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (3730000:ℝ)^2) → False := by\n  exact chart_impossible 10000000 3730000 eBox fBox outer ps cap qtree hw hv gap",file=f)
+              print("#print axioms frozen_impossible\nend N11Formalization.NineChartPilot373", file=f)
+          print(picked.name, stats)
+          PY
+          timeout 200s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartPilot373.olean NineChartPilot373.lean' | tee ninechartpilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
 
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
