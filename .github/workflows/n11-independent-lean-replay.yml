@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   lean-kernel-replay:
@@ -27,6 +28,7 @@ jobs:
       LEAN_NUM_THREADS: '1'
       LIFT_ONLY: ${{ contains(github.event.head_commit.message, '[lift-only]') }}
       RADIAL_ONLY: ${{ contains(github.event.head_commit.message, '[radial-only]') }}
+      TEN_JOIN: ${{ contains(github.event.head_commit.message, '[ten-join]') }}
       TEN_WINDOW: ${{ matrix.window }}
       TEN_FULL: ${{ contains(github.event.head_commit.message, '[ten-full]') }}
       PORT_ONLY: ${{ contains(github.event.head_commit.message, '[port-only]') }}
@@ -1725,6 +1727,127 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninealg.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninealg.log)" -eq 3
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierAlgebra373'
+
+
+      - name: Check the nonnegative Fourier ring density and exact integral
+        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineRingIntegral373.lean <<'LEAN'
+          import Mathlib
+          namespace N11Formalization.NineRingIntegral373
+          open MeasureTheory
+          noncomputable def density (A B C t : ℝ) :=
+            (A+B*Real.cos t+C*Real.cos (2*t))/2
+          noncomputable def prim (A B C t : ℝ) :=
+            (A*t+B*Real.sin t+(C/2)*Real.sin (2*t))/2
+
+          theorem density_nonneg (A B C t : ℝ) (h : |B|+|C| ≤ A) :
+              0 ≤ density A B C t := by
+            have hb : |B*Real.cos t| ≤ |B| := by
+              rw [abs_mul]
+              simpa using mul_le_mul_of_nonneg_left (Real.abs_cos_le_one t) (abs_nonneg B)
+            have hc : |C*Real.cos (2*t)| ≤ |C| := by
+              rw [abs_mul]
+              simpa using mul_le_mul_of_nonneg_left (Real.abs_cos_le_one (2*t)) (abs_nonneg C)
+            have hB := (abs_le.mp hb).1
+            have hC := (abs_le.mp hc).1
+            unfold density
+            linarith only [h, hB, hC]
+
+          theorem prim_deriv (A B C t : ℝ) : HasDerivAt (prim A B C) (density A B C t) t := by
+            have h₁ := (hasDerivAt_id t).const_mul A
+            have h₂ := (Real.hasDerivAt_sin t).const_mul B
+            have h₃ := (((Real.hasDerivAt_sin (2*t)).comp t
+              ((hasDerivAt_id t).const_mul 2)).const_mul (C/2))
+            have hh := ((h₁.add h₂).add h₃).div_const (2 : ℝ)
+            convert hh using 1 <;> unfold density prim <;> simp [Function.comp_def] <;> ring
+
+          theorem integrate_density (A B C a b : ℝ) :
+              (∫ t in a..b, density A B C t) = prim A B C b-prim A B C a := by
+            have cont : Continuous (density A B C) := by unfold density; fun_prop
+            exact intervalIntegral.integral_eq_sub_of_hasDerivAt
+              (fun t _ => prim_deriv A B C t) (cont.intervalIntegrable a b)
+
+          theorem full_circle_mass (A B C : ℝ) :
+              (∫ t in (0:ℝ)..(2*Real.pi), density A B C t) = A*Real.pi := by
+            rw [integrate_density]
+            have h : Real.sin (2*(2*Real.pi)) = 0 := by
+              rw [show 2*(2*Real.pi) = (2*Real.pi)+(2*Real.pi) by ring, Real.sin_add, Real.sin_two_pi]
+              ring
+            unfold prim
+            rw [Real.sin_two_pi, h]
+            norm_num
+            <;> ring
+
+          theorem arc_mass (A B C d δ : ℝ) :
+              (∫ t in (d-δ)..(d+δ), density A B C t) =
+              A*δ + B*Real.cos d*Real.sin δ +
+                C*(2*(Real.cos d)^2-1)*Real.sin δ*Real.cos δ := by
+            rw [integrate_density]
+            have hs : Real.sin (2*δ) = 2*Real.sin δ*Real.cos δ := by
+              rw [two_mul, Real.sin_add]
+              ring
+            have hc : Real.cos (2*d) = 2*(Real.cos d)^2-1 := by
+              rw [two_mul, Real.cos_add]
+              nlinarith only [Real.sin_sq_add_cos_sq d]
+            unfold prim
+            rw [show 2*(d+δ) = 2*d+2*δ by ring, show 2*(d-δ) = 2*d-2*δ by ring]
+            simp only [Real.sin_add, Real.sin_sub, hs, hc]
+            ring
+
+          #print axioms density_nonneg
+          #print axioms full_circle_mass
+          #print axioms arc_mass
+          end N11Formalization.NineRingIntegral373
+          LEAN
+          timeout 100s lake env lean -j1 -o NineRingIntegral373.olean NineRingIntegral373.lean | tee nineintegral.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' nineintegral.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' nineintegral.log)" -eq 3
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRingIntegral373'
+
+      - name: Retrieve the three pinned ten-disk proof artifacts
+        if: env.TEN_JOIN == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ten-window-*-kernel-modules
+          run-id: 47075519576
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checked-ten
+
+      - name: Compose the complete ten-disk obstruction
+        if: env.TEN_JOIN == 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          for label in first middle last; do
+            base="$RUNNER_TEMP/checked-ten/ten-window-$label-kernel-modules"
+            prefix="Ten${label^}"
+            test -f "$base/${prefix}Window.olean"
+            cp "$base"/"$prefix"*.olean .
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "${prefix}Window"
+          done
+          cat > TenComplete373.lean <<'LEAN'
+          import TenFirstWindow
+          import TenMiddleWindow
+          import TenLastWindow
+          namespace N11Formalization.TenComplete373
+          open N11Formalization.RadialReduction373 N11Formalization.TenSimilarity373
+          theorem ten_boundary_impossible_of_normalized (cx cy : Fin 11 → ℝ)
+              (normed : ∀ j, (cx j)^2+(cy j)^2 ≤ 1)
+              (cover : Covers11 cx cy (373/1000)) :
+              (outerSet cx cy (373/1000)).card ≠ 10 :=
+            three_windows_glue N11Formalization.TenFirstWindow.scaled_window_impossible
+              N11Formalization.TenMiddleWindow.scaled_window_impossible
+              N11Formalization.TenLastWindow.scaled_window_impossible cx cy normed cover
+          #print axioms ten_boundary_impossible_of_normalized
+          end N11Formalization.TenComplete373
+          LEAN
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenComplete373.olean TenComplete373.lean' | tee tenjoin.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tenjoin.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' tenjoin.log)" -eq 1
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenComplete373'
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
