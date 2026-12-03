@@ -3986,6 +3986,7 @@ jobs:
           test "$(grep -c 'depends on axioms' ninechartsmalljoin.log)" -eq 1
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartSmall373'
 
+      # The pinned first-window artifact contains all 53 independently checked modules.
       - name: Retrieve the verified low-offset row modules
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-join]') }}
         uses: actions/download-artifact@v4
