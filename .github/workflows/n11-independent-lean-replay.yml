@@ -2093,9 +2093,9 @@ jobs:
             obtain ⟨y, _, h⟩ := taylor_mean_remainder_lagrange_iteratedDeriv
               (ne_of_lt ht) (n := n) hf.contDiffOn
             rw [Set.uIcc_of_le ht.le, sub_zero] at h
-            rw [h, abs_div, abs_mul, abs_pow, abs_of_nonneg ht.le,
-              abs_of_nonneg (Nat.cast_nonneg _)]
-            apply div_le_div_of_nonneg_right _ (Nat.cast_nonneg _)
+            have hd : 0 ≤ ((n+1).factorial:ℝ) := Nat.cast_nonneg _
+            rw [h, abs_div, abs_mul, abs_pow, abs_of_nonneg ht.le, abs_of_nonneg hd]
+            apply div_le_div_of_nonneg_right _ hd
             simpa only [one_mul] using mul_le_mul_of_nonneg_right (hb y) (pow_nonneg ht.le (n+1))
 
           theorem sin_polynomial (t : ℝ) (ht : 0 < t) :
@@ -2107,69 +2107,69 @@ jobs:
             rw [Real.iteratedDerivWithin_sin_Icc k ht (show (0:ℝ) ∈ Set.Icc 0 t from ⟨le_rfl, ht.le⟩)]
             have hk' := Finset.mem_range.mp hk
             clear hk
-            have hd0 : iteratedDeriv 0 Real.sin = (-1 : ℝ)^0 * Real.sin :=
+            have hd0 : iteratedDeriv 0 Real.sin = (-1 : ℝ → ℝ)^0 * Real.sin :=
               Real.iteratedDeriv_even_sin 0
-            have hd1 : iteratedDeriv 1 Real.sin = (-1 : ℝ)^0 * Real.cos :=
+            have hd1 : iteratedDeriv 1 Real.sin = (-1 : ℝ → ℝ)^0 * Real.cos :=
               Real.iteratedDeriv_odd_sin 0
-            have hd2 : iteratedDeriv 2 Real.sin = (-1 : ℝ)^1 * Real.sin :=
+            have hd2 : iteratedDeriv 2 Real.sin = (-1 : ℝ → ℝ)^1 * Real.sin :=
               Real.iteratedDeriv_even_sin 1
-            have hd3 : iteratedDeriv 3 Real.sin = (-1 : ℝ)^1 * Real.cos :=
+            have hd3 : iteratedDeriv 3 Real.sin = (-1 : ℝ → ℝ)^1 * Real.cos :=
               Real.iteratedDeriv_odd_sin 1
-            have hd4 : iteratedDeriv 4 Real.sin = (-1 : ℝ)^2 * Real.sin :=
+            have hd4 : iteratedDeriv 4 Real.sin = (-1 : ℝ → ℝ)^2 * Real.sin :=
               Real.iteratedDeriv_even_sin 2
-            have hd5 : iteratedDeriv 5 Real.sin = (-1 : ℝ)^2 * Real.cos :=
+            have hd5 : iteratedDeriv 5 Real.sin = (-1 : ℝ → ℝ)^2 * Real.cos :=
               Real.iteratedDeriv_odd_sin 2
-            have hd6 : iteratedDeriv 6 Real.sin = (-1 : ℝ)^3 * Real.sin :=
+            have hd6 : iteratedDeriv 6 Real.sin = (-1 : ℝ → ℝ)^3 * Real.sin :=
               Real.iteratedDeriv_even_sin 3
-            have hd7 : iteratedDeriv 7 Real.sin = (-1 : ℝ)^3 * Real.cos :=
+            have hd7 : iteratedDeriv 7 Real.sin = (-1 : ℝ → ℝ)^3 * Real.cos :=
               Real.iteratedDeriv_odd_sin 3
-            have hd8 : iteratedDeriv 8 Real.sin = (-1 : ℝ)^4 * Real.sin :=
+            have hd8 : iteratedDeriv 8 Real.sin = (-1 : ℝ → ℝ)^4 * Real.sin :=
               Real.iteratedDeriv_even_sin 4
-            have hd9 : iteratedDeriv 9 Real.sin = (-1 : ℝ)^4 * Real.cos :=
+            have hd9 : iteratedDeriv 9 Real.sin = (-1 : ℝ → ℝ)^4 * Real.cos :=
               Real.iteratedDeriv_odd_sin 4
-            have hd10 : iteratedDeriv 10 Real.sin = (-1 : ℝ)^5 * Real.sin :=
+            have hd10 : iteratedDeriv 10 Real.sin = (-1 : ℝ → ℝ)^5 * Real.sin :=
               Real.iteratedDeriv_even_sin 5
-            have hd11 : iteratedDeriv 11 Real.sin = (-1 : ℝ)^5 * Real.cos :=
+            have hd11 : iteratedDeriv 11 Real.sin = (-1 : ℝ → ℝ)^5 * Real.cos :=
               Real.iteratedDeriv_odd_sin 5
-            have hd12 : iteratedDeriv 12 Real.sin = (-1 : ℝ)^6 * Real.sin :=
+            have hd12 : iteratedDeriv 12 Real.sin = (-1 : ℝ → ℝ)^6 * Real.sin :=
               Real.iteratedDeriv_even_sin 6
-            have hd13 : iteratedDeriv 13 Real.sin = (-1 : ℝ)^6 * Real.cos :=
+            have hd13 : iteratedDeriv 13 Real.sin = (-1 : ℝ → ℝ)^6 * Real.cos :=
               Real.iteratedDeriv_odd_sin 6
-            have hd14 : iteratedDeriv 14 Real.sin = (-1 : ℝ)^7 * Real.sin :=
+            have hd14 : iteratedDeriv 14 Real.sin = (-1 : ℝ → ℝ)^7 * Real.sin :=
               Real.iteratedDeriv_even_sin 7
-            have hd15 : iteratedDeriv 15 Real.sin = (-1 : ℝ)^7 * Real.cos :=
+            have hd15 : iteratedDeriv 15 Real.sin = (-1 : ℝ → ℝ)^7 * Real.cos :=
               Real.iteratedDeriv_odd_sin 7
-            have hd16 : iteratedDeriv 16 Real.sin = (-1 : ℝ)^8 * Real.sin :=
+            have hd16 : iteratedDeriv 16 Real.sin = (-1 : ℝ → ℝ)^8 * Real.sin :=
               Real.iteratedDeriv_even_sin 8
-            have hd17 : iteratedDeriv 17 Real.sin = (-1 : ℝ)^8 * Real.cos :=
+            have hd17 : iteratedDeriv 17 Real.sin = (-1 : ℝ → ℝ)^8 * Real.cos :=
               Real.iteratedDeriv_odd_sin 8
-            have hd18 : iteratedDeriv 18 Real.sin = (-1 : ℝ)^9 * Real.sin :=
+            have hd18 : iteratedDeriv 18 Real.sin = (-1 : ℝ → ℝ)^9 * Real.sin :=
               Real.iteratedDeriv_even_sin 9
-            have hd19 : iteratedDeriv 19 Real.sin = (-1 : ℝ)^9 * Real.cos :=
+            have hd19 : iteratedDeriv 19 Real.sin = (-1 : ℝ → ℝ)^9 * Real.cos :=
               Real.iteratedDeriv_odd_sin 9
-            have hd20 : iteratedDeriv 20 Real.sin = (-1 : ℝ)^10 * Real.sin :=
+            have hd20 : iteratedDeriv 20 Real.sin = (-1 : ℝ → ℝ)^10 * Real.sin :=
               Real.iteratedDeriv_even_sin 10
-            have hd21 : iteratedDeriv 21 Real.sin = (-1 : ℝ)^10 * Real.cos :=
+            have hd21 : iteratedDeriv 21 Real.sin = (-1 : ℝ → ℝ)^10 * Real.cos :=
               Real.iteratedDeriv_odd_sin 10
-            have hd22 : iteratedDeriv 22 Real.sin = (-1 : ℝ)^11 * Real.sin :=
+            have hd22 : iteratedDeriv 22 Real.sin = (-1 : ℝ → ℝ)^11 * Real.sin :=
               Real.iteratedDeriv_even_sin 11
-            have hd23 : iteratedDeriv 23 Real.sin = (-1 : ℝ)^11 * Real.cos :=
+            have hd23 : iteratedDeriv 23 Real.sin = (-1 : ℝ → ℝ)^11 * Real.cos :=
               Real.iteratedDeriv_odd_sin 11
-            have hd24 : iteratedDeriv 24 Real.sin = (-1 : ℝ)^12 * Real.sin :=
+            have hd24 : iteratedDeriv 24 Real.sin = (-1 : ℝ → ℝ)^12 * Real.sin :=
               Real.iteratedDeriv_even_sin 12
-            have hd25 : iteratedDeriv 25 Real.sin = (-1 : ℝ)^12 * Real.cos :=
+            have hd25 : iteratedDeriv 25 Real.sin = (-1 : ℝ → ℝ)^12 * Real.cos :=
               Real.iteratedDeriv_odd_sin 12
-            have hd26 : iteratedDeriv 26 Real.sin = (-1 : ℝ)^13 * Real.sin :=
+            have hd26 : iteratedDeriv 26 Real.sin = (-1 : ℝ → ℝ)^13 * Real.sin :=
               Real.iteratedDeriv_even_sin 13
-            have hd27 : iteratedDeriv 27 Real.sin = (-1 : ℝ)^13 * Real.cos :=
+            have hd27 : iteratedDeriv 27 Real.sin = (-1 : ℝ → ℝ)^13 * Real.cos :=
               Real.iteratedDeriv_odd_sin 13
-            have hd28 : iteratedDeriv 28 Real.sin = (-1 : ℝ)^14 * Real.sin :=
+            have hd28 : iteratedDeriv 28 Real.sin = (-1 : ℝ → ℝ)^14 * Real.sin :=
               Real.iteratedDeriv_even_sin 14
-            have hd29 : iteratedDeriv 29 Real.sin = (-1 : ℝ)^14 * Real.cos :=
+            have hd29 : iteratedDeriv 29 Real.sin = (-1 : ℝ → ℝ)^14 * Real.cos :=
               Real.iteratedDeriv_odd_sin 14
-            have hd30 : iteratedDeriv 30 Real.sin = (-1 : ℝ)^15 * Real.sin :=
+            have hd30 : iteratedDeriv 30 Real.sin = (-1 : ℝ → ℝ)^15 * Real.sin :=
               Real.iteratedDeriv_even_sin 15
-            interval_cases k <;> norm_num [hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8, hd9, hd10, hd11, hd12, hd13, hd14, hd15, hd16, hd17, hd18, hd19, hd20, hd21, hd22, hd23, hd24, hd25, hd26, hd27, hd28, hd29, hd30, Pi.mul_apply, smul_eq_mul, div_eq_mul_inv] <;> ring
+            interval_cases k <;> norm_num [hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8, hd9, hd10, hd11, hd12, hd13, hd14, hd15, hd16, hd17, hd18, hd19, hd20, hd21, hd22, hd23, hd24, hd25, hd26, hd27, hd28, hd29, hd30, Pi.mul_apply, Pi.pow_apply, Pi.neg_apply, Pi.one_apply, smul_eq_mul, div_eq_mul_inv] <;> ring
 
           theorem cos_polynomial (t : ℝ) (ht : 0 < t) :
               taylorWithinEval Real.cos 29 (Set.Icc 0 t) 0 t = polynomial false 29 t := by
@@ -2180,67 +2180,67 @@ jobs:
             rw [Real.iteratedDerivWithin_cos_Icc k ht (show (0:ℝ) ∈ Set.Icc 0 t from ⟨le_rfl, ht.le⟩)]
             have hk' := Finset.mem_range.mp hk
             clear hk
-            have hd0 : iteratedDeriv 0 Real.cos = (-1 : ℝ)^0 * Real.cos :=
+            have hd0 : iteratedDeriv 0 Real.cos = (-1 : ℝ → ℝ)^0 * Real.cos :=
               Real.iteratedDeriv_even_cos 0
-            have hd1 : iteratedDeriv 1 Real.cos = (-1 : ℝ)^1 * Real.sin :=
+            have hd1 : iteratedDeriv 1 Real.cos = (-1 : ℝ → ℝ)^1 * Real.sin :=
               Real.iteratedDeriv_odd_cos 0
-            have hd2 : iteratedDeriv 2 Real.cos = (-1 : ℝ)^1 * Real.cos :=
+            have hd2 : iteratedDeriv 2 Real.cos = (-1 : ℝ → ℝ)^1 * Real.cos :=
               Real.iteratedDeriv_even_cos 1
-            have hd3 : iteratedDeriv 3 Real.cos = (-1 : ℝ)^2 * Real.sin :=
+            have hd3 : iteratedDeriv 3 Real.cos = (-1 : ℝ → ℝ)^2 * Real.sin :=
               Real.iteratedDeriv_odd_cos 1
-            have hd4 : iteratedDeriv 4 Real.cos = (-1 : ℝ)^2 * Real.cos :=
+            have hd4 : iteratedDeriv 4 Real.cos = (-1 : ℝ → ℝ)^2 * Real.cos :=
               Real.iteratedDeriv_even_cos 2
-            have hd5 : iteratedDeriv 5 Real.cos = (-1 : ℝ)^3 * Real.sin :=
+            have hd5 : iteratedDeriv 5 Real.cos = (-1 : ℝ → ℝ)^3 * Real.sin :=
               Real.iteratedDeriv_odd_cos 2
-            have hd6 : iteratedDeriv 6 Real.cos = (-1 : ℝ)^3 * Real.cos :=
+            have hd6 : iteratedDeriv 6 Real.cos = (-1 : ℝ → ℝ)^3 * Real.cos :=
               Real.iteratedDeriv_even_cos 3
-            have hd7 : iteratedDeriv 7 Real.cos = (-1 : ℝ)^4 * Real.sin :=
+            have hd7 : iteratedDeriv 7 Real.cos = (-1 : ℝ → ℝ)^4 * Real.sin :=
               Real.iteratedDeriv_odd_cos 3
-            have hd8 : iteratedDeriv 8 Real.cos = (-1 : ℝ)^4 * Real.cos :=
+            have hd8 : iteratedDeriv 8 Real.cos = (-1 : ℝ → ℝ)^4 * Real.cos :=
               Real.iteratedDeriv_even_cos 4
-            have hd9 : iteratedDeriv 9 Real.cos = (-1 : ℝ)^5 * Real.sin :=
+            have hd9 : iteratedDeriv 9 Real.cos = (-1 : ℝ → ℝ)^5 * Real.sin :=
               Real.iteratedDeriv_odd_cos 4
-            have hd10 : iteratedDeriv 10 Real.cos = (-1 : ℝ)^5 * Real.cos :=
+            have hd10 : iteratedDeriv 10 Real.cos = (-1 : ℝ → ℝ)^5 * Real.cos :=
               Real.iteratedDeriv_even_cos 5
-            have hd11 : iteratedDeriv 11 Real.cos = (-1 : ℝ)^6 * Real.sin :=
+            have hd11 : iteratedDeriv 11 Real.cos = (-1 : ℝ → ℝ)^6 * Real.sin :=
               Real.iteratedDeriv_odd_cos 5
-            have hd12 : iteratedDeriv 12 Real.cos = (-1 : ℝ)^6 * Real.cos :=
+            have hd12 : iteratedDeriv 12 Real.cos = (-1 : ℝ → ℝ)^6 * Real.cos :=
               Real.iteratedDeriv_even_cos 6
-            have hd13 : iteratedDeriv 13 Real.cos = (-1 : ℝ)^7 * Real.sin :=
+            have hd13 : iteratedDeriv 13 Real.cos = (-1 : ℝ → ℝ)^7 * Real.sin :=
               Real.iteratedDeriv_odd_cos 6
-            have hd14 : iteratedDeriv 14 Real.cos = (-1 : ℝ)^7 * Real.cos :=
+            have hd14 : iteratedDeriv 14 Real.cos = (-1 : ℝ → ℝ)^7 * Real.cos :=
               Real.iteratedDeriv_even_cos 7
-            have hd15 : iteratedDeriv 15 Real.cos = (-1 : ℝ)^8 * Real.sin :=
+            have hd15 : iteratedDeriv 15 Real.cos = (-1 : ℝ → ℝ)^8 * Real.sin :=
               Real.iteratedDeriv_odd_cos 7
-            have hd16 : iteratedDeriv 16 Real.cos = (-1 : ℝ)^8 * Real.cos :=
+            have hd16 : iteratedDeriv 16 Real.cos = (-1 : ℝ → ℝ)^8 * Real.cos :=
               Real.iteratedDeriv_even_cos 8
-            have hd17 : iteratedDeriv 17 Real.cos = (-1 : ℝ)^9 * Real.sin :=
+            have hd17 : iteratedDeriv 17 Real.cos = (-1 : ℝ → ℝ)^9 * Real.sin :=
               Real.iteratedDeriv_odd_cos 8
-            have hd18 : iteratedDeriv 18 Real.cos = (-1 : ℝ)^9 * Real.cos :=
+            have hd18 : iteratedDeriv 18 Real.cos = (-1 : ℝ → ℝ)^9 * Real.cos :=
               Real.iteratedDeriv_even_cos 9
-            have hd19 : iteratedDeriv 19 Real.cos = (-1 : ℝ)^10 * Real.sin :=
+            have hd19 : iteratedDeriv 19 Real.cos = (-1 : ℝ → ℝ)^10 * Real.sin :=
               Real.iteratedDeriv_odd_cos 9
-            have hd20 : iteratedDeriv 20 Real.cos = (-1 : ℝ)^10 * Real.cos :=
+            have hd20 : iteratedDeriv 20 Real.cos = (-1 : ℝ → ℝ)^10 * Real.cos :=
               Real.iteratedDeriv_even_cos 10
-            have hd21 : iteratedDeriv 21 Real.cos = (-1 : ℝ)^11 * Real.sin :=
+            have hd21 : iteratedDeriv 21 Real.cos = (-1 : ℝ → ℝ)^11 * Real.sin :=
               Real.iteratedDeriv_odd_cos 10
-            have hd22 : iteratedDeriv 22 Real.cos = (-1 : ℝ)^11 * Real.cos :=
+            have hd22 : iteratedDeriv 22 Real.cos = (-1 : ℝ → ℝ)^11 * Real.cos :=
               Real.iteratedDeriv_even_cos 11
-            have hd23 : iteratedDeriv 23 Real.cos = (-1 : ℝ)^12 * Real.sin :=
+            have hd23 : iteratedDeriv 23 Real.cos = (-1 : ℝ → ℝ)^12 * Real.sin :=
               Real.iteratedDeriv_odd_cos 11
-            have hd24 : iteratedDeriv 24 Real.cos = (-1 : ℝ)^12 * Real.cos :=
+            have hd24 : iteratedDeriv 24 Real.cos = (-1 : ℝ → ℝ)^12 * Real.cos :=
               Real.iteratedDeriv_even_cos 12
-            have hd25 : iteratedDeriv 25 Real.cos = (-1 : ℝ)^13 * Real.sin :=
+            have hd25 : iteratedDeriv 25 Real.cos = (-1 : ℝ → ℝ)^13 * Real.sin :=
               Real.iteratedDeriv_odd_cos 12
-            have hd26 : iteratedDeriv 26 Real.cos = (-1 : ℝ)^13 * Real.cos :=
+            have hd26 : iteratedDeriv 26 Real.cos = (-1 : ℝ → ℝ)^13 * Real.cos :=
               Real.iteratedDeriv_even_cos 13
-            have hd27 : iteratedDeriv 27 Real.cos = (-1 : ℝ)^14 * Real.sin :=
+            have hd27 : iteratedDeriv 27 Real.cos = (-1 : ℝ → ℝ)^14 * Real.sin :=
               Real.iteratedDeriv_odd_cos 13
-            have hd28 : iteratedDeriv 28 Real.cos = (-1 : ℝ)^14 * Real.cos :=
+            have hd28 : iteratedDeriv 28 Real.cos = (-1 : ℝ → ℝ)^14 * Real.cos :=
               Real.iteratedDeriv_even_cos 14
-            have hd29 : iteratedDeriv 29 Real.cos = (-1 : ℝ)^15 * Real.sin :=
+            have hd29 : iteratedDeriv 29 Real.cos = (-1 : ℝ → ℝ)^15 * Real.sin :=
               Real.iteratedDeriv_odd_cos 14
-            interval_cases k <;> norm_num [hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8, hd9, hd10, hd11, hd12, hd13, hd14, hd15, hd16, hd17, hd18, hd19, hd20, hd21, hd22, hd23, hd24, hd25, hd26, hd27, hd28, hd29, Pi.mul_apply, smul_eq_mul, div_eq_mul_inv] <;> ring
+            interval_cases k <;> norm_num [hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8, hd9, hd10, hd11, hd12, hd13, hd14, hd15, hd16, hd17, hd18, hd19, hd20, hd21, hd22, hd23, hd24, hd25, hd26, hd27, hd28, hd29, Pi.mul_apply, Pi.pow_apply, Pi.neg_apply, Pi.one_apply, smul_eq_mul, div_eq_mul_inv] <;> ring
 
           theorem sin_enclosure (t : ℝ) (ht : 0 < t) :
               |Real.sin t-polynomial true 30 t| ≤ t^31 / (Nat.factorial 31:ℝ) := by
@@ -2252,6 +2252,24 @@ jobs:
             rw [← cos_polynomial t ht]
             exact abs_remainder Real.cos 29 t ht Real.contDiff_cos (Real.abs_iteratedDeriv_cos_le_one 30)
 
+          theorem rounded_sin (t u : ℝ) (h : 0 < t)
+              (verified : |polynomial true 30 t-u| + t^31/(Nat.factorial 31:ℝ) ≤ 1/1000000000) :
+              |Real.sin t-u| ≤ 1/1000000000 := by
+            have tri := abs_add_le (Real.sin t-polynomial true 30 t) (polynomial true 30 t-u)
+            have eq : Real.sin t-polynomial true 30 t+(polynomial true 30 t-u)=Real.sin t-u := by ring
+            rw [eq] at tri
+            exact tri.trans (by linarith only [sin_enclosure t h, verified])
+
+          theorem rounded_cos (t u : ℝ) (h : 0 < t)
+              (verified : |polynomial false 29 t-u| + t^30/(Nat.factorial 30:ℝ) ≤ 1/1000000000) :
+              |Real.cos t-u| ≤ 1/1000000000 := by
+            have tri := abs_add_le (Real.cos t-polynomial false 29 t) (polynomial false 29 t-u)
+            have eq : Real.cos t-polynomial false 29 t+(polynomial false 29 t-u)=Real.cos t-u := by ring
+            rw [eq] at tri
+            exact tri.trans (by linarith only [cos_enclosure t h, verified])
+
+          #print axioms rounded_sin
+          #print axioms rounded_cos
           #print axioms pi_bracket
           #print axioms sin_enclosure
           #print axioms cos_enclosure
@@ -2259,8 +2277,54 @@ jobs:
           LEAN
           timeout 160s lake env lean -j1 -o NineTrig373.olean NineTrig373.lean | tee ninetrig.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninetrig.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' ninetrig.log)" -eq 3
+          test "$(grep -c 'depends on axioms' ninetrig.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrig373'
+
+      - name: Check representative trigonometric codes from both frozen nine-disk windows
+        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          if ! test -f nine-archive.tar.gz; then
+            cp ten-archive.tar.gz nine-archive.tar.gz
+          fi
+          echo '7c9e148fcb41c1d48b417c14b0fb8925771bb45b17ec1fa65ed58d800fece185  nine-archive.tar.gz' | sha256sum -c -
+          mkdir -p nine-fourier-input
+          tar -xf nine-archive.tar.gz -C nine-fourier-input fourier.py \
+            fourier/onepair-0.373-0.0-0.07-9-3200-2-1.json \
+            fourier/onepair-0.373-0.07-0.105-9-3200-2-1.json
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = Path("nine-fourier-input")
+          sys.path.insert(0, str(data))
+          from fourier import trig
+          codes = set()
+          for p in sorted((data / "fourier").glob("*.json")):
+              value = json.loads(p.read_bytes())
+              x = sorted({a for group in value["cells"] for row in group if len(row) == 3 for a in row[2] if a > 0})
+              assert len(x) > 4
+              codes.update([x[0], x[len(x)//3], x[2*len(x)//3], x[-1]])
+          with open("NineTrigPilot373.lean","w") as f:
+              print("import NineTrig373\nnamespace N11Formalization.NineTrigPilot373\nopen NineTrig373", file=f)
+              print("set_option maxHeartbeats 4000000 in", file=f)
+              print("theorem special_codes : Real.sin 0 = 0 ∧ Real.cos 0 = 1 ∧ Real.sin Real.pi = 0 ∧ Real.cos Real.pi = -1 := by simp", file=f)
+              for idx, a in enumerate(sorted(codes)):
+                  ss, co = trig(a)
+                  t = f"(({a} : ℝ)/50000)"
+                  for fn, val in [("sin", ss), ("cos",co)]:
+                      name = f"{fn}_code_{idx}"
+                      print("set_option maxHeartbeats 4000000 in", file=f)
+                      print(f"theorem {name} : |Real.{fn} {t}-(({val} : ℝ)/1000000000)| ≤ 1/1000000000 := by", file=f)
+                      print(f"  apply rounded_{fn} _ _ (by norm_num)", file=f)
+                      print("  norm_num [polynomial, Finset.sum_range_succ, Nat.factorial]", file=f)
+                      print(f"#print axioms {name}", file=f)
+              print("end N11Formalization.NineTrigPilot373", file=f)
+          print("Representative positive codes:", sorted(codes))
+          PY
+          timeout 240s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineTrigPilot373.olean NineTrigPilot373.lean' | tee ninepilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninepilot.log; then exit 1; fi
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrigPilot373'
 
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
