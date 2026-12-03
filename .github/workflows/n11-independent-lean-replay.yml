@@ -1368,6 +1368,92 @@ jobs:
               have he : j ∈ s := by rw [hs]; exact Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩
               exact ⟨eq ⟨j, he⟩, congrArg Subtype.val (eq.symm_apply_apply ⟨j, he⟩)⟩
 
+
+          def ScaledTen (X Y : Fin 10 → ℝ) (e : ℝ) : Prop :=
+            (∀ i, (⟨-13730000,13730000,-13730000,13730000⟩ : Box).In (X i) (Y i) ∧
+              (6270000 : ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (13730000 : ℝ)^2) ∧
+            ∀ x y : ℝ, x^2+y^2 ≤ (10000000 : ℝ)^2 →
+              (e-x)^2+(0-y)^2 ≤ (3730000 : ℝ)^2 ∨
+                ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (3730000 : ℝ)^2
+
+          theorem polar_rot (x y d u v : ℝ) (hu : u^2+v^2=1)
+              (hx : x = d*u) (hy : y = d*v) :
+              rotX u v x y = d ∧ rotY u v x y = 0 := by
+            rw [hx, hy]
+            constructor
+            · calc
+                _ = d*(u^2+v^2) := by unfold rotX; ring
+                _ = _ := by rw [hu, mul_one]
+            · unfold rotY
+              ring
+
+          theorem scaled_ten_setup (cx cy : Fin 11 → ℝ)
+              (normalized : ∀ j, (cx j)^2+(cy j)^2 ≤ 1)
+              (cover : Covers11 cx cy (373/1000))
+              (outer : (outerSet cx cy (373/1000)).card = 10) :
+              ∃ (X Y : Fin 10 → ℝ) (e : ℝ), 0 ≤ e ∧ e ≤ 1190000 ∧ ScaledTen X Y e := by
+            obtain ⟨i, hi⟩ := ten_outer_actual_hub_offset cx cy (373/1000)
+              (by norm_num) (by norm_num) cover outer
+            have hi' : rho (cx i) (cy i) ≤ 119/1000 := by linarith only [hi]
+            obtain ⟨en, ht, hen⟩ := outer_enumeration cx cy i outer hi'
+            obtain ⟨u, v, huv, hx, hy⟩ := polar_center (cx i) (cy i)
+            let e : ℝ := (10000000 : ℝ)*rho (cx i) (cy i)
+            let X (k : Fin 10) := (10000000 : ℝ)*rotX u v (cx (en k)) (cy (en k))
+            let Y (k : Fin 10) := (10000000 : ℝ)*rotY u v (cx (en k)) (cy (en k))
+            have e0 : 0 ≤ e := mul_nonneg (by norm_num) (rho_nonneg (cx i) (cy i))
+            have e1 : e ≤ 1190000 := by dsimp [e]; linarith only [hi']
+            refine ⟨X, Y, e, e0, e1, ?_, ?_⟩
+            · intro k
+              have ht' := touch_inner_bound cx cy (373/1000) (by norm_num) (en k) (ht k)
+              have hl : (627/1000 : ℝ) ≤ rho (cx (en k)) (cy (en k)) := by linarith only [ht']
+              have hs := pow_le_pow_left₀ (by norm_num : (0:ℝ) ≤ 627/1000) hl 2
+              rw [rho_sq] at hs
+              have he : (X k)^2+(Y k)^2 =
+                  (10000000 : ℝ)^2*((cx (en k))^2+(cy (en k))^2) := by
+                calc
+                  _ = (10000000 : ℝ)^2*((rotX u v (cx (en k)) (cy (en k)))^2+
+                      (rotY u v (cx (en k)) (cy (en k)))^2) := by dsimp [X,Y]; ring
+                  _ = _ := by rw [rotation_norm u v _ _ huv]
+              have hlo : (6270000 : ℝ)^2 ≤ (X k)^2+(Y k)^2 := by
+                rw [he]
+                nlinarith only [hs]
+              have hhi : (X k)^2+(Y k)^2 ≤ (13730000 : ℝ)^2 := by
+                rw [he]
+                nlinarith only [normalized (en k)]
+              exact ⟨upper_square_box _ _ hhi, hlo, hhi⟩
+            · intro x y hp
+              obtain ⟨j, hj⟩ := cover (invX u v x y) (invY u v x y) (inv_scale_in u v x y huv hp)
+              have hh := rotated_scaled_hit u v x y (cx j) (cy j) huv hj
+              by_cases hj0 : j = i
+              · left
+                have heq := polar_rot (cx i) (cy i) (rho (cx i) (cy i)) u v huv hx hy
+                rw [hj0, heq.1, heq.2, mul_zero] at hh
+                exact hh
+              · right
+                obtain ⟨k,hk⟩ := hen j hj0
+                exact ⟨k, by simpa only [X,Y,hk] using hh⟩
+
+          theorem three_windows_glue
+              (h0 : ∀ (X Y : Fin 10 → ℝ) (e : ℝ), ScaledTen X Y e →
+                0 ≤ e → e ≤ 297500 → False)
+              (h1 : ∀ (X Y : Fin 10 → ℝ) (e : ℝ), ScaledTen X Y e →
+                297500 ≤ e → e ≤ 595000 → False)
+              (h2 : ∀ (X Y : Fin 10 → ℝ) (e : ℝ), ScaledTen X Y e →
+                595000 ≤ e → e ≤ 1190000 → False)
+              (cx cy : Fin 11 → ℝ) (normed : ∀ j, (cx j)^2+(cy j)^2 ≤ 1)
+              (cover : Covers11 cx cy (373/1000)) :
+              (outerSet cx cy (373/1000)).card ≠ 10 := by
+            intro ten
+            obtain ⟨X,Y,e,hl,hu,h⟩ := scaled_ten_setup cx cy normed cover ten
+            by_cases he0 : e ≤ 297500
+            · exact h0 X Y e h hl he0
+            by_cases he1 : e ≤ 595000
+            · exact h1 X Y e h (le_of_lt (lt_of_not_ge he0)) he1
+            · exact h2 X Y e h (le_of_lt (lt_of_not_ge he1)) hu
+
+          #print axioms scaled_ten_setup
+          #print axioms three_windows_glue
+
           #print axioms inv_scale_in
           #print axioms rotated_scaled_hit
           #print axioms upper_square_box
@@ -1376,7 +1462,7 @@ jobs:
           LEAN
           timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenSimilarity373.olean TenSimilarity373.lean' | tee tensim.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tensim.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' tensim.log)" -eq 4
+          test "$(grep -c 'depends on axioms' tensim.log)" -eq 6
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenSimilarity373'
 
       - name: Check a real clipped subtree of the ten-disk certificate
