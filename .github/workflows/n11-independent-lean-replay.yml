@@ -1641,6 +1641,91 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+
+      - name: Check nine-disk Fourier quadratic soundness
+        if: env.TEN_FULL != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineFourierAlgebra373.lean <<'LEAN'
+          import Mathlib
+          namespace N11Formalization.NineFourierAlgebra373
+
+          theorem ring_width_quadratic (s r c l h m : ℝ) (hl : l ≤ m) (hh : m ≤ h)
+              (atLeft : s*c ≤ l → 2*l*s*c ≤ l^2+s^2-r^2)
+              (atRight : h ≤ s*c → 2*h*s*c ≤ h^2+s^2-r^2)
+              (interior : l < s*c → s*c < h → (s*c)^2 ≤ s^2-r^2) :
+              2*m*s*c ≤ m^2+s^2-r^2 := by
+            by_cases left : s*c ≤ l
+            · have hp := mul_nonneg (sub_nonneg.mpr hl)
+                (show 0 ≤ m+l-2*(s*c) by linarith only [hl,left])
+              nlinarith only [hp, atLeft left]
+            by_cases right : h ≤ s*c
+            · have hp := mul_nonneg (sub_nonneg.mpr hh)
+                (show 0 ≤ 2*(s*c)-h-m by linarith only [hh,right])
+              nlinarith only [hp, atRight right]
+            · have hp := interior (lt_of_not_ge left) (lt_of_not_ge right)
+              nlinarith only [hp, sq_nonneg (m-s*c)]
+
+          theorem hit_implies_cos_lower (s r m C cosδ : ℝ)
+              (hs : 0 < s) (hm : 0 < m)
+              (width : 2*m*s*cosδ ≤ m^2+s^2-r^2)
+              (hit : m^2+s^2-2*m*s*C ≤ r^2) : cosδ ≤ C := by
+            by_contra! hn
+            have hp := mul_pos (mul_pos (show (0:ℝ) < 2 by norm_num) (mul_pos hm hs))
+              (sub_pos.mpr hn)
+            nlinarith only [width,hit,hp]
+
+          noncomputable def q (A B C x : ℝ) := A+B*x+C*(2*x^2-1)
+
+          theorem quadratic_cap (A B C G l h z : ℝ) (hl : l ≤ z) (hh : z ≤ h)
+              (left : q A B C l ≤ G) (right : q A B C h ≤ G)
+              (vertex : C < 0 → 0 < B+4*C*l → B+4*C*h < 0 →
+                B^2 ≤ -8*C*(G-A+C)) : q A B C z ≤ G := by
+            by_cases hC : 0 ≤ C
+            · by_cases eq : l = h
+              · have ez : z = l := by linarith only [eq, hl, hh]
+                simpa only [ez] using left
+              · have hi : 0 < h-l := sub_pos.mpr (lt_of_le_of_ne (hl.trans hh) eq)
+                have a := mul_nonneg (sub_nonneg.mpr hh) (sub_nonneg.mpr left)
+                have b := mul_nonneg (sub_nonneg.mpr hl) (sub_nonneg.mpr right)
+                have c := mul_nonneg (mul_nonneg (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hC) hi.le)
+                  (mul_nonneg (sub_nonneg.mpr hl) (sub_nonneg.mpr hh))
+                by_contra! bad
+                have hp := mul_pos hi (sub_pos.mpr bad)
+                unfold q at a b hp
+                nlinarith only [a,b,c,hp]
+            · have hn : C < 0 := lt_of_not_ge hC
+              by_cases L : B+4*C*l ≤ 0
+              · have hk := mul_nonpos_of_nonpos_of_nonneg (show 2*C ≤ 0 by linarith only [hn])
+                    (sub_nonneg.mpr hl)
+                have hf : B+2*C*(z+l) ≤ 0 := by nlinarith only [L, hk]
+                have hp := mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr hl) hf
+                unfold q at left ⊢
+                nlinarith only [hp,left]
+              by_cases H : 0 ≤ B+4*C*h
+              · have hk := mul_nonneg (show 0 ≤ -2*C by linarith only [hn])
+                    (sub_nonneg.mpr hh)
+                have hf : 0 ≤ B+2*C*(z+h) := by nlinarith only [H,hk]
+                have hp := mul_nonneg (sub_nonneg.mpr hh) hf
+                unfold q at right ⊢
+                nlinarith only [hp,right]
+              · have hc := vertex hn (lt_of_not_ge L) (lt_of_not_ge H)
+                by_contra! bad
+                have hp := mul_neg_of_neg_of_pos (show 8*C < 0 by linarith only [hn]) (sub_pos.mpr bad)
+                unfold q at hp
+                nlinarith only [hc,hp,sq_nonneg (B+4*C*z)]
+
+          #print axioms ring_width_quadratic
+          #print axioms hit_implies_cos_lower
+          #print axioms quadratic_cap
+          end N11Formalization.NineFourierAlgebra373
+          LEAN
+          timeout 100s lake env lean -j1 -o NineFourierAlgebra373.olean NineFourierAlgebra373.lean | tee ninealg.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninealg.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninealg.log)" -eq 3
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierAlgebra373'
+
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
         run: |
