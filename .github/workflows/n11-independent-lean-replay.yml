@@ -4787,25 +4787,34 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
           cat > N11CoverBase373.lean <<'LEAN'
-          import N11Closure373
+          import RadialReduction373
           import PerimeterEight
           import TenComplete373
 
           namespace N11Formalization.N11CoverBase373
-          open RadialReduction373 N11Closure373
+          open RadialReduction373
 
-          theorem noEight : NoEight := by
-            intro x y
-            exact PerimeterBlocks.eight_disks_cannot_cover_unit_boundary x y
-              (373/1000) (by norm_num) (by norm_num)
+          def ExcludeNine : Prop :=
+            ∀ cx cy : Fin 11 → ℝ, (∀ i, (cx i)^2+(cy i)^2 ≤ 1) →
+              Covers11 cx cy (373/1000) → (outerSet cx cy (373/1000)).card ≠ 9
 
-          theorem noTen : ExcludeCount 10 :=
-            TenComplete373.ten_boundary_impossible_of_normalized
-
-          theorem no_cover_le_of_nine (noNine : ExcludeCount 9)
+          theorem no_cover_le_of_nine (noNine : ExcludeNine)
               (cx cy : Fin 11 → ℝ) (r : ℝ) (hr : 0 ≤ r) (hmax : r ≤ 373/1000) :
-              ¬ Covers11 cx cy r :=
-            no_cover_le_of_counts noEight noNine noTen cx cy r hr hmax
+              ¬ Covers11 cx cy r := by
+            intro cover
+            have hsq : r^2 ≤ (373/1000:ℝ)^2 := pow_le_pow_left₀ hr hmax 2
+            have edge : Covers11 cx cy (373/1000) := by
+              intro px py hp
+              obtain ⟨i, hit⟩ := cover px py hp
+              exact ⟨i, hit.trans hsq⟩
+            obtain ⟨X,Y,normed,cover'⟩ := normalize_cover cx cy (373/1000) edge
+            have hlo := outer_card_ge_nine X Y (373/1000) cover'
+              (fun x y => PerimeterBlocks.eight_disks_cannot_cover_unit_boundary x y
+                (373/1000) (by norm_num) (by norm_num))
+            have hhi := outer_card_le_ten X Y (373/1000) (by norm_num) (by norm_num) cover'
+            have h9 := noNine X Y normed cover'
+            have h10 := TenComplete373.ten_boundary_impossible_of_normalized X Y normed cover'
+            omega
 
           #print axioms no_cover_le_of_nine
           end N11Formalization.N11CoverBase373
