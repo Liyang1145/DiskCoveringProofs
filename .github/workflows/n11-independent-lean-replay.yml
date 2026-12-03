@@ -1251,6 +1251,134 @@ jobs:
           test "$(grep -c 'depends on axioms' tenwindow.log)" -eq 2
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenWindow373'
 
+
+      - name: Check rotation and scale maps for the ten-disk geometry
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > TenSimilarity373.lean <<'LEAN'
+          import RadialReduction373
+          import TenWindow373
+          namespace N11Formalization.TenSimilarity373
+          open N11Formalization.RadialReduction373 N11Formalization.TenBoxes373
+
+          noncomputable def rotX (u v x y : ℝ) := u*x+v*y
+          noncomputable def rotY (u v x y : ℝ) := -v*x+u*y
+          noncomputable def invX (u v x y : ℝ) := (u*x-v*y)/10000000
+          noncomputable def invY (u v x y : ℝ) := (v*x+u*y)/10000000
+
+          theorem rotation_norm (u v x y : ℝ) (h : u^2+v^2=1) :
+              (rotX u v x y)^2+(rotY u v x y)^2 = x^2+y^2 := by
+            calc
+              _ = (u^2+v^2)*(x^2+y^2) := by unfold rotX rotY; ring
+              _ = _ := by rw [h, one_mul]
+
+          theorem inv_scale_in (u v x y : ℝ) (h : u^2+v^2=1)
+              (hp : x^2+y^2 ≤ (10000000 : ℝ)^2) :
+              (invX u v x y)^2+(invY u v x y)^2 ≤ 1 := by
+            have he : (invX u v x y)^2+(invY u v x y)^2 =
+                (u^2+v^2)*(x^2+y^2)/(10000000 : ℝ)^2 := by
+              unfold invX invY
+              ring
+            rw [he, h, one_mul]
+            exact (div_le_one (by positivity)).2 hp
+
+          theorem forward_inv (u v x y : ℝ) (h : u^2+v^2=1) :
+              (10000000 : ℝ)*rotX u v (invX u v x y) (invY u v x y) = x ∧
+              (10000000 : ℝ)*rotY u v (invX u v x y) (invY u v x y) = y := by
+            constructor
+            · calc
+                _ = (u^2+v^2)*x := by unfold rotX invX invY; ring
+                _ = _ := by rw [h, one_mul]
+            · calc
+                _ = (u^2+v^2)*y := by unfold rotY invX invY; ring
+                _ = _ := by rw [h, one_mul]
+
+          theorem rotated_scaled_hit (u v x y X Y : ℝ) (h : u^2+v^2=1)
+              (hit : (invX u v x y-X)^2+(invY u v x y-Y)^2 ≤ (373/1000 : ℝ)^2) :
+              ((10000000 : ℝ)*rotX u v X Y-x)^2 +
+                ((10000000 : ℝ)*rotY u v X Y-y)^2 ≤ (3730000 : ℝ)^2 := by
+            obtain ⟨hx,hy⟩ := forward_inv u v x y h
+            let px := invX u v x y
+            let py := invY u v x y
+            have he : ((10000000 : ℝ)*rotX u v X Y-x)^2 +
+                ((10000000 : ℝ)*rotY u v X Y-y)^2 =
+                (10000000 : ℝ)^2*((px-X)^2+(py-Y)^2) := by
+              calc
+                _ = (10000000 : ℝ)^2*
+                    ((rotX u v (px-X) (py-Y))^2+(rotY u v (px-X) (py-Y))^2) := by
+                      have hxx : ((10000000 : ℝ)*rotX u v px py) = x := hx
+                      have hyy : ((10000000 : ℝ)*rotY u v px py) = y := hy
+                      rw [← hxx, ← hyy]
+                      unfold rotX rotY
+                      ring
+                _ = _ := by rw [rotation_norm u v (px-X) (py-Y) h]
+            rw [he]
+            calc
+              _ ≤ (10000000 : ℝ)^2*(373/1000 : ℝ)^2 :=
+                mul_le_mul_of_nonneg_left hit (by positivity)
+              _ = _ := by norm_num
+
+          theorem upper_square_box (x y : ℝ) (h : x^2+y^2 ≤ (13730000 : ℝ)^2) :
+              (⟨-13730000,13730000,-13730000,13730000⟩ : Box).In x y := by
+            have hx : |x| ≤ (13730000 : ℝ) := by
+              by_contra! hbad
+              have hp := mul_pos (sub_pos.mpr hbad)
+                (show 0 < |x| + (13730000 : ℝ) by positivity)
+              have hs := sq_abs x
+              nlinarith only [hp, hs, h, sq_nonneg y]
+            have hy : |y| ≤ (13730000 : ℝ) := by
+              by_contra! hbad
+              have hp := mul_pos (sub_pos.mpr hbad)
+                (show 0 < |y| + (13730000 : ℝ) by positivity)
+              have hs := sq_abs y
+              nlinarith only [hp, hs, h, sq_nonneg x]
+            have h₁ := abs_le.mp hx
+            have h₂ := abs_le.mp hy
+            unfold Box.In N11Formalization.WeightedCapacity373.InBox
+            norm_num
+            exact ⟨h₁.1, h₁.2, h₂.1, h₂.2⟩
+
+          theorem outer_enumeration (cx cy : Fin 11 → ℝ) (i : Fin 11)
+              (outer : (outerSet cx cy (373/1000)).card = 10)
+              (off : rho (cx i) (cy i) ≤ 119/1000) :
+              ∃ en : Fin 10 → Fin 11,
+                (∀ j, Touch cx cy (373/1000) (en j)) ∧
+                (∀ j, j ≠ i → ∃ k, en k = j) := by
+            classical
+            let s := outerSet cx cy (373/1000)
+            have hnot : i ∉ s := by
+              intro h
+              have hm := (mem_outerSet cx cy (373/1000) i).1 h
+              have ht := touch_inner_bound cx cy (373/1000) (by norm_num) i hm
+              linarith only [ht, off]
+            have sub : s ⊆ Finset.univ.erase i := by
+              intro j hj
+              exact Finset.mem_erase.mpr ⟨fun h => hnot (h ▸ hj), Finset.mem_univ j⟩
+            have cardErase : (Finset.univ.erase i).card = 10 := by
+              rw [Finset.card_erase_of_mem (Finset.mem_univ i)]
+              decide
+            have hs : s = Finset.univ.erase i :=
+              Finset.eq_of_subset_of_card_le sub (by rw [cardErase]; exact le_of_eq outer.symm)
+            have hc : Fintype.card s = 10 := by rw [Fintype.card_coe]; exact outer
+            let eq : s ≃ Fin 10 := (Fintype.equivFin s).trans (Equiv.cast (congrArg Fin hc))
+            refine ⟨fun j => (eq.symm j).val, ?_, ?_⟩
+            · exact fun j => (mem_outerSet cx cy (373/1000) _).mp (eq.symm j).property
+            · intro j hj
+              have he : j ∈ s := by rw [hs]; exact Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩
+              exact ⟨eq ⟨j, he⟩, congrArg Subtype.val (eq.symm_apply_apply ⟨j, he⟩)⟩
+
+          #print axioms inv_scale_in
+          #print axioms rotated_scaled_hit
+          #print axioms upper_square_box
+          #print axioms outer_enumeration
+          end N11Formalization.TenSimilarity373
+          LEAN
+          timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenSimilarity373.olean TenSimilarity373.lean' | tee tensim.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tensim.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' tensim.log)" -eq 4
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenSimilarity373'
+
       - name: Check a real clipped subtree of the ten-disk certificate
         run: |
           set -euo pipefail
