@@ -236,7 +236,7 @@ jobs:
           test "$(grep -c 'depends on axioms' weighted.log)" -eq 8
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v WeightedCapacity373'
 
-      - name: Kernel-check full witness table and first four distance rows
+      - name: Kernel-check full witness table and all distance rows
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -272,22 +272,72 @@ jobs:
               return module, len(facts)
           manifest = [write_module("PerimeterUnitTable", [
               (f"unit_{j}", f"Unit {point(j)}", "Unit") for j in range(257)])]
-          for i in range(4):
+          for base in range(0, 226, 3):
               facts = [(f"sep_{i}_{j}", f"Separated {point(i)} {point(j)}", "Separated")
+                       for i in range(base, min(226, base + 3))
                        for j in range(i + 1, 257) if min(j-i, 257-(j-i)) > 31]
-              assert len(facts) == 194
-              manifest.append(write_module(f"PerimeterDistanceRow{i}", facts))
-          assert sum(n for _, n in manifest) == 257 + 776
+              if facts:
+                  manifest.append(write_module(f"PerimeterDistance{base}", facts))
+          assert sum(n for _, n in manifest) == 257 + 24929
           Path("perimeter-modules").write_text("".join(f"{mod} {n}\n" for mod, n in manifest))
           PY
           while read -r module count; do
-            timeout 100s lake env lean -j1 -o "$module.olean" "$module.lean" > "$module.log" || { tail -60 "$module.log"; exit 1; }
+            timeout 150s lake env lean -j1 -o "$module.olean" "$module.lean" > "$module.log" || { tail -60 "$module.log"; exit 1; }
             if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$module.log"; then exit 1; fi
             test "$(grep -c -E 'depends on axioms|does not depend on any axioms' "$module.log")" -eq "$count"
             lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$module"
             echo "$module: $count statements kernel-checked." | tee -a "$GITHUB_STEP_SUMMARY"
           done < perimeter-modules
-          echo '257 unit witnesses and 776 integer separations verified; remaining rows and geometric bridge not yet checked.' >> "$GITHUB_STEP_SUMMARY"
+          echo '257 unit witnesses and 24929 integer separations verified.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prove integer-to-Euclidean chord separation
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > PerimeterBridge.lean <<'LEAN'
+          import Mathlib
+          namespace N11Formalization.PerimeterBridge
+          theorem separated_real (x y d X Y D : ℤ) (hd : 0 < d) (hD : 0 < D)
+              (h : (2 * 3800000 * d * D)^2 <
+                ((x * D - X * d)^2 + (y * D - Y * d)^2) * 10000000^2) :
+              ((2 : ℝ) * (19/50))^2 <
+                ((x : ℝ) / d - (X : ℝ) / D)^2 + ((y : ℝ) / d - (Y : ℝ) / D)^2 := by
+            have hd' : 0 < (d : ℝ) := by exact_mod_cast hd
+            have hD' : 0 < (D : ℝ) := by exact_mod_cast hD
+            have hdx : ((x : ℝ) / d - (X : ℝ) / D) * ((d : ℝ) * D) =
+                (x : ℝ) * D - (X : ℝ) * d := by
+              field_simp [ne_of_gt hd', ne_of_gt hD'] <;> ring
+            have hdy : ((y : ℝ) / d - (Y : ℝ) / D) * ((d : ℝ) * D) =
+                (y : ℝ) * D - (Y : ℝ) * d := by
+              field_simp [ne_of_gt hd', ne_of_gt hD'] <;> ring
+            have hc : ((2 : ℝ) * 3800000 * d * D)^2 <
+                (((x : ℝ) * D - (X : ℝ) * d)^2 +
+                  ((y : ℝ) * D - (Y : ℝ) * d)^2) * 10000000^2 := by exact_mod_cast h
+            rw [← hdx, ← hdy] at hc
+            by_contra! hbad
+            have t := mul_le_mul_of_nonneg_right hbad
+              (sq_nonneg ((10000000 : ℝ) * d * D))
+            ring_nf at t hc
+            linarith only [t, hc]
+
+          theorem separated_not_both_hit (x y X Y cx cy r : ℝ)
+              (hr : 0 ≤ r) (hr' : r ≤ 19/50)
+              (hsep : ((2 : ℝ) * (19/50))^2 < (x-X)^2 + (y-Y)^2)
+              (h1 : (x-cx)^2 + (y-cy)^2 ≤ r^2)
+              (h2 : (X-cx)^2 + (Y-cy)^2 ≤ r^2) : False := by
+            have hR : r^2 ≤ (19/50 : ℝ)^2 := pow_le_pow_left₀ hr hr' 2
+            have hx := sq_nonneg (x + X - 2*cx)
+            have hy := sq_nonneg (y + Y - 2*cy)
+            nlinarith only [hsep, h1, h2, hR, hx, hy]
+
+          #print axioms separated_real
+          #print axioms separated_not_both_hit
+          end N11Formalization.PerimeterBridge
+          LEAN
+          timeout 100s lake env lean -j1 -o PerimeterBridge.olean PerimeterBridge.lean | tee bridge.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' bridge.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' bridge.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterBridge'
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
