@@ -1718,6 +1718,29 @@ jobs:
                 unfold q at hp
                 nlinarith only [hc,hp,sq_nonneg (B+4*C*z)]
 
+
+          theorem core_pair_requires_orientation (m X Y z u r : ℝ)
+              (hu : z^2+u^2=1)
+              (up : (X-m*z)^2+(Y-m*u)^2 ≤ r^2)
+              (down : (X-m*z)^2+(-Y-m*u)^2 ≤ r^2) :
+              m^2+X^2+Y^2-r^2 ≤ 2*m*(X*z-Y*|u|) := by
+            have hu' := congrArg (fun t : ℝ => m^2*t) hu
+            by_cases h : 0 ≤ u
+            · rw [abs_of_nonneg h]
+              nlinarith only [hu',down]
+            · rw [abs_of_neg (lt_of_not_ge h)]
+              nlinarith only [hu',up]
+
+          theorem quadratic_shell_mono (l m k : ℝ) (hl : 0 < l)
+              (hm : l ≤ m) (hk : k ≤ 0) : l+k/l ≤ m+k/m := by
+            have hm0 : 0 < m := hl.trans_le hm
+            have hi : k*m ≤ k*l := mul_le_mul_of_nonpos_left hm hk
+            have hd : k/l ≤ k/m := (div_le_div_iff₀ hl hm0).2 hi
+            exact add_le_add hm hd
+
+          #print axioms core_pair_requires_orientation
+          #print axioms quadratic_shell_mono
+
           #print axioms ring_width_quadratic
           #print axioms hit_implies_cos_lower
           #print axioms quadratic_cap
@@ -1725,7 +1748,7 @@ jobs:
           LEAN
           timeout 100s lake env lean -j1 -o NineFourierAlgebra373.olean NineFourierAlgebra373.lean | tee ninealg.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninealg.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' ninealg.log)" -eq 3
+          test "$(grep -c 'depends on axioms' ninealg.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierAlgebra373'
 
 
@@ -1762,7 +1785,13 @@ jobs:
             have h₃ := (((Real.hasDerivAt_sin (2*t)).comp t
               ((hasDerivAt_id t).const_mul 2)).const_mul (C/2))
             have hh := ((h₁.add h₂).add h₃).div_const (2 : ℝ)
-            convert hh using 1 <;> unfold density prim <;> simp [Function.comp_def] <;> ring
+            convert hh using 1
+            · rfl
+            · rfl
+            · funext x
+              simp [prim, Function.comp_def, Pi.add_apply]
+            · unfold density
+              ring
 
           theorem integrate_density (A B C a b : ℝ) :
               (∫ t in a..b, density A B C t) = prim A B C b-prim A B C a := by
