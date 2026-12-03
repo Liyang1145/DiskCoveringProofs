@@ -14,12 +14,12 @@ jobs:
   lean-kernel-replay:
     if: ${{ !contains(github.event.head_commit.message, '[nine-join-prep]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 330 || 180 }}
+    timeout-minutes: ${{ (contains(github.event.head_commit.message, '[nine-shard-full]') || contains(github.event.head_commit.message, '[nine-low-window1-full]')) && 330 || 180 }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -2782,7 +2782,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineShellPilot373'
 
       - name: Fetch the independently checked angle table for the continuous row
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-window1-pilot]') || contains(github.event.head_commit.message, '[nine-low-join]')) }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-window1-pilot]') || contains(github.event.head_commit.message, '[nine-low-window1-full]') || contains(github.event.head_commit.message, '[nine-low-join]')) }}
         uses: actions/download-artifact@v4
         with:
           name: nine-angle-kernel-modules
@@ -2791,9 +2791,9 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Check a frozen outer radial row for every real radius and orientation in its bin
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-window1-pilot]')) }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]') || contains(github.event.head_commit.message, '[nine-low-window1-pilot]') || contains(github.event.head_commit.message, '[nine-low-window1-full]')) }}
         env:
-          NINE_LOW_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && 'pilot1' || contains(github.event.head_commit.message, '[nine-low-window0]') && 'full' || 'pilot' }}
+          NINE_LOW_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-low-window1-full]') && 'full1' || contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && 'pilot1' || contains(github.event.head_commit.message, '[nine-low-window0]') && 'full' || 'pilot' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2809,12 +2809,12 @@ jobs:
           assert len(idx)==6858
           import os
           mode=os.environ["NINE_LOW_WINDOW"]
-          target=(700000,1050000) if mode=="pilot1" else (0,700000)
+          target=(700000,1050000) if mode in ("pilot1","full1") else (0,700000)
           j=next(x for x in docs if (x["el"],x["eh"])==target)
           assert j["p"] is None and j["q"]==9
           q=j["rings"]
           size=len(q)
-          assert size==(49 if mode=="pilot1" else 32)
+          assert size==(49 if mode in ("pilot1","full1") else 32)
           Q=lambda x,d:f"(({x}:ℚ)/{d})"
           E=lambda x:f"({x}:ℤ)"
           def emit(mod,ty,lo,hi,z,angles):
@@ -2902,7 +2902,7 @@ jobs:
               hi,z,angles=j["cells"][0][0]
               emit("NineContinuousRow373",0,D-R,hi,z,angles)
               print("Prepared pilot row with",sum(a>0 for a in angles),"positive angles")
-          elif mode=="pilot1":
+          elif mode in ("pilot1","full1"):
               rows=[]
               for ty,lo in enumerate([D-R,j["el"],j["el"]]):
                   for k,(hi,z,angles) in enumerate(j["cells"][ty]):
@@ -2911,11 +2911,28 @@ jobs:
                       lo=hi
                   assert lo==[D,j["eh"],D-R][ty]
               assert len(rows)==208
-              marked={code:next(row for row in rows if code in row[-1]) for code in (-1,0) if any(code in row[-1] for row in rows)}
-              marked["axis"]=next(row for row in rows if row[0]==1)
-              for ty,k,lo,hi,z,angles in sorted(set(tuple(row[:-1])+ (tuple(row[-1]),) for row in marked.values())):
-                  emit(f"NineLowW1T{ty}P{k:03}",ty,lo,hi,z,angles)
-                  print("Second window 49-slot pilot",ty,k,"zero:",0 in angles,"pi:",-1 in angles)
+              if mode=="pilot1":
+                  marked={code:next(row for row in rows if code in row[-1]) for code in (-1,0) if any(code in row[-1] for row in rows)}
+                  marked["axis"]=next(row for row in rows if row[0]==1)
+                  selected=sorted(set(tuple(row[:-1])+(tuple(row[-1]),) for row in marked.values()))
+              else:
+                  lane=("low1-a","low1-b","low1-c").index(os.environ["TEN_WINDOW"])
+                  costs=[0,0,0]
+                  batches=[[],[],[]]
+                  for row in sorted(rows,key=lambda v:(-sum(a>0 for a in v[-1]),v[0],v[1])):
+                      b=min(range(3),key=lambda k:(costs[k],k))
+                      batches[b].append(row)
+                      costs[b]+=len(row[-1])+sum(a>0 for a in row[-1])
+                  selected=sorted(batches[lane])
+                  print("Window 1 lane sizes",list(map(len,batches)),"work",costs)
+              computed=[]
+              for ty,k,lo,hi,z,angles in selected:
+                  mod=f"NineLowW1T{ty}P{k:03}"
+                  emit(mod,ty,lo,hi,z,angles)
+                  computed.append(mod)
+                  if mode=="pilot1":
+                      print("Second window 49-slot pilot",ty,k,"zero:",0 in angles,"pi:",-1 in angles)
+              Path("NineLowW1Manifest.txt").write_text("\n".join(computed)+"\n")
           else:
               count=0
               for ty,lo in enumerate([D-R,j["el"],j["el"]]):
@@ -2930,20 +2947,22 @@ jobs:
           if [ "$NINE_LOW_WINDOW" = full ]; then
             files=(NineLowW0T*P*.lean)
             test "${#files[@]}" -eq 53
-          elif [ "$NINE_LOW_WINDOW" = pilot1 ]; then
+          elif [[ "$NINE_LOW_WINDOW" = pilot1 || "$NINE_LOW_WINDOW" = full1 ]]; then
             files=(NineLowW1T*P*.lean)
             test "${#files[@]}" -ge 1
           else
             files=(NineContinuousRow373.lean)
           fi
-          : > NineLowW0Verified.txt
+          checked=NineLowW0Verified.txt
+          if [[ "$NINE_LOW_WINDOW" = pilot1 || "$NINE_LOW_WINDOW" = full1 ]]; then checked=NineLowW1Verified.txt; fi
+          : > "$checked"
           for src in "${files[@]}"; do
             mod="${src%.lean}"
             timeout 420s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
             if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
             test "$(grep -c 'depends on axioms' "$mod.log")" -eq 1
             lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
-            printf '%s\n' "$mod" >> NineLowW0Verified.txt
+            printf '%s\n' "$mod" >> "$checked"
           done
 
       - name: Save verified low-offset continuous rows
@@ -2955,6 +2974,19 @@ jobs:
             ${{ runner.temp }}/n11/project/NineLowW0T*P*.lean
             ${{ runner.temp }}/n11/project/NineLowW0T*P*.olean
             ${{ runner.temp }}/n11/project/NineLowW0Verified.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Save checked rows for the second low-offset window
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-window1-full]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-low-window1-${{ matrix.window }}
+          path: |
+            ${{ runner.temp }}/n11/project/NineLowW1T*P*.lean
+            ${{ runner.temp }}/n11/project/NineLowW1T*P*.olean
+            ${{ runner.temp }}/n11/project/NineLowW1Manifest.txt
+            ${{ runner.temp }}/n11/project/NineLowW1Verified.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -3259,7 +3291,7 @@ jobs:
           timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') && !contains(github.event.head_commit.message, '[nine-low-join]') && !contains(github.event.head_commit.message, '[nine-small-join]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-window1-full]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') && !contains(github.event.head_commit.message, '[nine-low-join]') && !contains(github.event.head_commit.message, '[nine-small-join]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -4056,7 +4088,7 @@ jobs:
         id: ninechartselected
         env:
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-window1-full]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
