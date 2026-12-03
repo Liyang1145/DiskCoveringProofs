@@ -4082,6 +4082,77 @@ jobs:
           test "$(grep -c 'depends on axioms' ninechartsmalljoin.log)" -eq 1
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartSmall373'
 
+      # Each additional window must pin its own exact GitHub Actions run before it is eligible.
+      - name: Retrieve pinned high-window certificate lanes
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-?
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || 0 }}
+          github-token: ${{ github.token }}
+
+      - name: Join and independently replay the full high-window theorem
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
+        env:
+          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || '0' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          python3 - <<'PY'
+          import os,shutil
+          from pathlib import Path
+          w=int(os.environ["CHART_JOIN_WINDOW"])
+          count={2:404,3:389,4:321,5:280,6:102,7:285}[w]
+          work=Path(os.environ["RUNNER_TEMP"])/"n11/high-chart-join"
+          expected=[f"NineChartW{w}Part{i:03}" for i in range(count)]
+          planned=set()
+          copied={}
+          root=None
+          target=f"NineChartW{w}Complete373"
+          for lane in "abcdefghijkl":
+              d=work/f"nine-chart-high-high-{lane}"
+              assert (d/"NineChartHighAllParts.txt").read_text().splitlines()==expected,lane
+              want=(d/"NineChartHighManifest.txt").read_text().splitlines()
+              have=(d/"NineChartHighVerified.txt").read_text().splitlines()
+              failed=(d/"NineChartHighFailed.txt").read_text().splitlines()
+              assert want and not failed and len(want)==len(set(want)),lane
+              assert sorted(want)==sorted(have),lane
+              assert not planned.intersection(want),lane
+              planned.update(want)
+              source=(d/(target+".lean")).read_bytes()
+              if root is None: root=source
+              assert source==root,lane
+              for name in have:
+                  f=d/(name+".olean")
+                  assert f.stat().st_size>0,name
+                  copied[name]=f
+          assert planned==set(expected) and set(copied)==set(expected)
+          assert {l.removeprefix("import ") for l in root.decode().splitlines()
+                  if l.startswith("import NineChartW")}==set(expected)
+          for name,f in copied.items():
+              shutil.copyfile(f,name+".olean")
+          Path(target+".lean").write_bytes(root)
+          print("Verified",count,"unique high-chart parts and their common root")
+          PY
+          mod="NineChartW${CHART_JOIN_WINDOW}Complete373"
+          timeout 1800s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
+          test "$(grep -c 'depends on axioms' "$mod.log")" -eq 1
+          timeout 1800s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+
+      - name: Preserve the independently checked high-window root
+        if: ${{ success() && contains(github.event.head_commit.message, '[nine-high-join]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-chart-high-complete
+          path: |
+            ${{ runner.temp }}/n11/project/NineChartW*Complete373.lean
+            ${{ runner.temp }}/n11/project/NineChartW*Complete373.olean
+            ${{ runner.temp }}/n11/project/NineChartW*Complete373.log
+          if-no-files-found: error
+          retention-days: 14
+
       # The pinned first-window artifact contains all 53 independently checked modules.
       - name: Retrieve the verified low-offset row modules
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-join]') }}
@@ -4217,7 +4288,7 @@ jobs:
         env:
           NINE_HIGH_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w3]') && '3' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w6]') && '6' || contains(github.event.head_commit.message, '[nine-w7]') && '7' || '2' }}
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 'high-full' || contains(github.event.head_commit.message, '[nine-high-pilot]') && 'high-pilot' || contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-window1-full]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-window1-full]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') && !contains(github.event.head_commit.message, '[nine-high-join]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
