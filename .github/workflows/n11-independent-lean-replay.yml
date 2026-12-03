@@ -3060,7 +3060,7 @@ jobs:
 
           theorem first_mem {b : HubRegion} {e u v : ℝ} (h : b.mem e u v) :
               (firstBox b).In e 0 :=
-            ⟨h.1,h.2.1,by simp,by simp⟩
+            ⟨h.1,h.2.1,by simp [firstBox],by simp [firstBox]⟩
 
           theorem weight_region (b : HubRegion) (ps : List Wpt) (cap : ℕ) (t : Tree)
               (hw : ps.all (twoWitnessOK 10000000 3730000 (firstBox b) b.other) = true)
@@ -3213,6 +3213,104 @@ jobs:
           timeout 300s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartMixedPilot373.olean NineChartMixedPilot373.lean' | tee ninecombinedpilot.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecombinedpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartMixedPilot373'
+
+      - name: Check every frozen Fourier shell and strict window gap
+        id: nineshellsfull
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-shells]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          python3 - <<'PY'
+          import json,sys,math
+          from pathlib import Path
+          d=Path("nine-fourier-input")
+          sys.path.insert(0,str(d))
+          from fourier import trig,D,R,T,U,Z,PLO,PHI
+          paths=sorted((d/"fourier").glob("*.json"))
+          assert len(paths)==2
+          Q=lambda x,y:f"(({x}:ℚ)/{y})"
+          E=lambda v:f"({v}:ℤ)"
+          allcount=0
+          allslots=0
+          for jno,p in enumerate(paths):
+              j=json.loads(p.read_bytes())
+              assert j["q"]==9 and len(j["cap"])==3
+              es=j["el"];eh=j["eh"]; X,Y=j["p"]
+              rings=j["rings"];g0,g1,g2=j["cap"]
+              geom=[
+                f"decide (0 ≤ {E(es)} ∧ {E(es)} ≤ {E(eh)} ∧ {E(eh)} ≤ {E(R)})",
+                f"decide ({E(X)} ≤ {E(es)} ∧ 0 ≤ {E(Y)})",
+                f"decide ({E(R)}^2 < ({E(es)}-{E(X)})^2+{E(Y)}^2)",
+                f"decide ({E(X)}^2+{E(Y)}^2 < min ({E(D)}-2*{E(R)})^2 ({E(R)}^2))",
+                f"decide (9*{E(g0)}+{E(g1)}+{E(g2)} < {E(PLO)}*{E(j['mass'])})",
+                f"decide (([{','.join(E(A) for _,A,_,_ in rings)}] : List ℤ).sum = {E(j['mass'])})",
+              ]
+              for s,A,B,C in rings:
+                  geom.append(f"decide (0 < {E(s)} ∧ {E(s)} ≤ {E(D)} ∧ {E(s)} ≠ {E(R)} ∧ |{E(B)}| + |{E(C)}| ≤ {E(A)})")
+              shell=[]
+              for ty,((l,endpoint),items,cap) in enumerate(zip([(D-R,D),(es,eh),(es,D-R)],j["cells"],j["cap"],strict=True)):
+                  for item in items:
+                      h,z=item[:2]
+                      rows=[f"decide ({E(l)} ≤ {E(h)} ∧ {E(h)} ≤ {E(endpoint)})"]
+                      if len(item)==2:
+                          assert ty==2 and z==0
+                          rows.append(f"decide (0 < {E(l)} ∧ 2*{E(l)}* |{E(X)}| < {E(l)}^2+{E(X)}^2+{E(Y)}^2-{E(R)}^2)")
+                      else:
+                          aa=bb=cc=0
+                          for (s,A,B,C),a in zip(rings,item[2],strict=True):
+                              ss,co=trig(a)
+                              sc=ss*co//T
+                              rows.append(f"decide (|{E(co)}| ≤ {E(T)} ∧ 0 ≤ {E(ss)}*{E(co)}-{E(sc)}*{E(T)} ∧ {E(ss)}*{E(co)}-{E(sc)}*{E(T)} < {E(T)})")
+                              if a>=0:
+                                  c=min(T,co+1)
+                                  rows.append(f"widthOK {Q(s,D)} {Q(R,D)} {Q(c,T)} {Q(l,D)} {Q(h,D)}")
+                              aa+=A*(PHI if a==-1 else a*(T//U))+abs(B)+4*abs(C)
+                              bb+=B*ss
+                              cc+=C*sc
+                              allslots+=1
+                          if ty<2:
+                              rows.append(f"decide ({E(z)} = {E(Z)})")
+                          elif z<Z:
+                              y=math.isqrt(Z*Z-z*z)
+                              k=E(l)+"^2+"+E(X)+"^2+"+E(Y)+"^2-"+E(R)+"^2"
+                              rows.append(f"decide (0 < {E(l)} ∧ -{E(Z)} ≤ {E(z)} ∧ {E(y)}^2 ≤ {E(Z)}^2-{E(z)}^2 ∧ 2*{E(l)}*{E(X)} < ({k}) ∧ 2*{E(l)}*({E(X)}*{E(z)}-{E(Y)}*{E(y)}) < ({k})*{E(Z)})")
+                          rows.append(f"quadOK {Q(aa,T)} {Q(bb,T)} {Q(cc,T)} {Q(cap,T)} {Q(Z if ty==1 else -Z,Z)} {Q(z,Z)}")
+                      shell.append(rows)
+                      l=h
+                  geom.append(f"decide ({E(l)} = {E(endpoint)})")
+              allcount+=len(shell)
+              for i in range(0,len(shell),16):
+                  mod=f"NineShellData373W{jno}P{i//16:02}"
+                  with open(mod+".lean","w") as f:
+                      print(f"import NineFourierShell373\nnamespace N11Formalization.{mod}\nopen NineFourierBins373",file=f)
+                      print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
+                      groups=[geom] if i==0 else []
+                      groups.extend(shell[i:i+16])
+                      for jx,rows in enumerate(groups):
+                          print(f"def rows{jx} : List Bool := ["+",\n".join(rows)+"]",file=f)
+                          print(f"theorem valid{jx} : rows{jx}.all id = true := by decide +kernel",file=f)
+                          print(f"#print axioms valid{jx}",file=f)
+                      print(f"end N11Formalization.{mod}",file=f)
+          assert allcount==261 and allslots==11888,(allcount,allslots)
+          print("Rational shell rows:",allcount,"ring slots:",allslots)
+          PY
+          for src in NineShellData373*.lean; do
+            mod="${src%.lean}"
+            timeout 300s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
+            if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+          done
+
+      - name: Preserve the checked Fourier shell data
+        if: ${{ !cancelled() && steps.nineshellsfull.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-shell-kernel-modules
+          path: |
+            ${{ runner.temp }}/n11/project/NineShellData373*.lean
+            ${{ runner.temp }}/n11/project/NineShellData373*.olean
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
