@@ -2781,7 +2781,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineShellPilot373'
 
       - name: Fetch the independently checked angle table for the continuous row
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-low-row]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]')) }}
         uses: actions/download-artifact@v4
         with:
           name: nine-angle-kernel-modules
@@ -2790,7 +2790,9 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Check a frozen outer radial row for every real radius and orientation in its bin
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-low-row]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-low-row]') || contains(github.event.head_commit.message, '[nine-low-window0]')) }}
+        env:
+          NINE_LOW_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-low-window0]') && 'full' || 'pilot' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2807,95 +2809,133 @@ jobs:
           j=next(x for x in docs if x["p"] is None)
           assert j["el"]==0 and j["eh"]==700000
           q=j["rings"]
-          lo=D-R
-          hi,z,angles=j["cells"][0][0]
-          assert len(q)==len(angles)==32
           Q=lambda x,d:f"(({x}:ℚ)/{d})"
           E=lambda x:f"({x}:ℤ)"
-          f=Path("NineContinuousRow373.lean").open("w")
-          print("import NineFourierShell373\nimport NineTrigBatch373",file=f)
-          for part in sorted({idx[a]//512 for a in angles if a>0}):
-              print(f"import NineAngles373Part{part:02}",file=f)
-          print("namespace N11Formalization.NineContinuousRow373\nopen scoped BigOperators",file=f)
-          print("open NineTrigBatch373 NineTrig373 NineFourierBins373 NineFourierShell373 NineFourierGeometry373",file=f)
-          print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
-          print("structure Slot where\n  s : ℚ\n  A : ℚ\n  B : ℚ\n  C : ℚ\n  a : ℤ\n  sp : ℚ\n  cp : ℚ\n  sc : ℚ\n  up : ℚ",file=f)
-          print("noncomputable def Slot.δ (k : Slot) : ℝ := if k.a = -1 then Real.pi else (k.a:ℝ)/50000",file=f)
-          print("def cell : Fin 32 → Slot := ![",file=f)
-          for k,((s,A,B,C),a) in enumerate(zip(q,angles,strict=True)):
-              ss,co=trig(a)
-              angleup=PHI if a==-1 else a*(T//U)
-              print(f"  ⟨{Q(s,D)}, ({A}:ℚ), ({B}:ℚ), ({C}:ℚ), {E(a)}, {Q(ss,T)}, {Q(co,T)}, {Q(ss*co//T,T)}, {Q(angleup,T)}⟩"+("," if k+1<len(q) else ""),file=f)
-          print("]",file=f)
-          print(f"def lo : ℚ := {Q(lo,D)}\ndef hi : ℚ := {Q(hi,D)}\ndef leftCos : ℚ := -1\ndef rightCos : ℚ := {Q(z,Z)}\ndef cap : ℚ := {Q(j['cap'][0],T)}",file=f)
-          print("def Slot.Good (k : Slot) : Prop :=",file=f)
-          print("  (0:ℝ) ≤ (k.s:ℝ) ∧ 0 ≤ (k.A:ℝ) ∧ 0 ≤ k.δ ∧ k.δ ≤ Real.pi ∧ k.δ ≤ (k.up:ℝ) ∧",file=f)
-          print("  |Real.sin k.δ-(k.sp:ℝ)| ≤ 1/1000000000 ∧ |Real.cos k.δ-(k.cp:ℝ)| ≤ 1/1000000000 ∧",file=f)
-          print("  |(k.cp:ℝ)| ≤ 1 ∧ |(k.sp:ℝ)*(k.cp:ℝ)-(k.sc:ℝ)| ≤ 1/1000000000 ∧",file=f)
-          print("  (k.a = -1 ∨ widthOK k.s (373/1000) (min 1 (k.cp+1/1000000000)) lo hi = true)",file=f)
-          print("theorem good (i : Fin 32) : (cell i).Good := by\n  fin_cases i",file=f)
-          for i,a in enumerate(angles):
-              ss,co=trig(a)
-              if a>0:
-                  n=idx[a]; part=f"N11Formalization.NineAngles373Part{n//512:02}"; group=(n%512)//64
-                  print(f"  · have h := {part}.real_rows{group} (⟨{a},{E(ss)},{E(co)}⟩ : AngleRow) (by simp [{part}.rows{group}])",file=f)
-                  print("    rcases h with ⟨h0,hπ,hs,hc⟩",file=f)
-                  print("    norm_num [AngleRow.t,AngleRow.sq,AngleRow.cq] at h0 hπ hs hc",file=f)
-              else:
-                  print("  · skip",file=f)
-              print("    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩",file=f)
-              for k in range(10):
-                  if k==9:
-                      print("    · "+("left; decide +kernel" if a==-1 else "right; decide +kernel"),file=f)
-                  elif a>0 and k in (2,3,5,6):
-                      proof={2:"h0.le",3:"hπ.le",5:"hs",6:"hc"}[k]
-                      print(f"    · norm_num [cell,Slot.δ] <;> exact {proof}",file=f)
-                  elif k==3 and a==0:
-                      print("    · simpa [cell,Slot.δ] using Real.pi_pos.le",file=f)
-                  elif k==2 and a==-1:
-                      print("    · simpa [cell,Slot.δ] using Real.pi_pos.le",file=f)
-                  elif k==4 and a==-1:
-                      print("    · simpa [cell,Slot.δ] using pi_bracket.2.le",file=f)
+          def emit(mod,ty,lo,hi,z,angles):
+              assert len(q)==len(angles)==32
+              f=Path(mod+".lean").open("w")
+              print("import NineFourierShell373\nimport NineTrigBatch373",file=f)
+              for part in sorted({idx[a]//512 for a in angles if a>0}):
+                  print(f"import NineAngles373Part{part:02}",file=f)
+              print(f"namespace N11Formalization.{mod}\nopen scoped BigOperators",file=f)
+              print("open NineTrigBatch373 NineTrig373 NineFourierBins373 NineFourierShell373 NineFourierGeometry373",file=f)
+              print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
+              print("structure Slot where\n  s : ℚ\n  A : ℚ\n  B : ℚ\n  C : ℚ\n  a : ℤ\n  sp : ℚ\n  cp : ℚ\n  sc : ℚ\n  up : ℚ",file=f)
+              print("noncomputable def Slot.δ (k : Slot) : ℝ := if k.a = -1 then Real.pi else (k.a:ℝ)/50000",file=f)
+              print("def cell : Fin 32 → Slot := ![",file=f)
+              for k,((s,A,B,C),a) in enumerate(zip(q,angles,strict=True)):
+                  ss,co=trig(a)
+                  angleup=PHI if a==-1 else a*(T//U)
+                  print(f"  ⟨{Q(s,D)}, ({A}:ℚ), ({B}:ℚ), ({C}:ℚ), {E(a)}, {Q(ss,T)}, {Q(co,T)}, {Q(ss*co//T,T)}, {Q(angleup,T)}⟩"+("," if k+1<len(q) else ""),file=f)
+              print("]",file=f)
+              print(f"def lo : ℚ := {Q(lo,D)}\ndef hi : ℚ := {Q(hi,D)}\ndef leftCos : ℚ := {1 if ty==1 else -1}\ndef rightCos : ℚ := {Q(z,Z)}\ndef cap : ℚ := {Q(j['cap'][ty],T)}",file=f)
+              print("def Slot.Good (k : Slot) : Prop :=",file=f)
+              print("  (0:ℝ) ≤ (k.s:ℝ) ∧ 0 ≤ (k.A:ℝ) ∧ 0 ≤ k.δ ∧ k.δ ≤ Real.pi ∧ k.δ ≤ (k.up:ℝ) ∧",file=f)
+              print("  |Real.sin k.δ-(k.sp:ℝ)| ≤ 1/1000000000 ∧ |Real.cos k.δ-(k.cp:ℝ)| ≤ 1/1000000000 ∧",file=f)
+              print("  |(k.cp:ℝ)| ≤ 1 ∧ |(k.sp:ℝ)*(k.cp:ℝ)-(k.sc:ℝ)| ≤ 1/1000000000 ∧",file=f)
+              print("  (k.a = -1 ∨ widthOK k.s (373/1000) (min 1 (k.cp+1/1000000000)) lo hi = true)",file=f)
+              print("theorem good (i : Fin 32) : (cell i).Good := by\n  fin_cases i",file=f)
+              for i,a in enumerate(angles):
+                  ss,co=trig(a)
+                  if a>0:
+                      n=idx[a]; part=f"N11Formalization.NineAngles373Part{n//512:02}"; group=(n%512)//64
+                      print(f"  · have h := {part}.real_rows{group} (⟨{a},{E(ss)},{E(co)}⟩ : AngleRow) (by simp [{part}.rows{group}])",file=f)
+                      print("    rcases h with ⟨h0,hπ,hs,hc⟩",file=f)
+                      print("    norm_num [AngleRow.t,AngleRow.sq,AngleRow.cq] at h0 hπ hs hc",file=f)
                   else:
-                      print("    · norm_num [cell,Slot.δ]",file=f)
-          print(r'''
-          theorem bound (m d : ℝ) (hm : 0 ≤ m) (hl : (lo:ℝ) ≤ m) (hh : m ≤ (hi:ℝ))
-              (hd0 : (leftCos:ℝ) ≤ Real.cos d) (hd1 : Real.cos d ≤ (rightCos:ℝ)) :
-              (∀ i, (cell i).δ = Real.pi ∨
-                2*m*((cell i).s:ℝ)*Real.cos (cell i).δ ≤ m^2+((cell i).s:ℝ)^2-(373/1000:ℝ)^2) ∧
-              (∑ i, arcContribution ((cell i).A:ℝ) ((cell i).B:ℝ) ((cell i).C:ℝ) d (cell i).δ) ≤ (cap:ℝ) := by
-            constructor
-            · intro i
-              let t := cell i
-              obtain ⟨hs,_,_,_,_,_,hc,_,_,hw⟩ := good i
-              rcases hw with h | h
-              · exact Or.inl (by simp [Slot.δ,h])
-              · right
-                have hcast : ((373/1000:ℚ):ℝ) = (373/1000:ℝ) := by norm_num
-                simpa only [hcast] using certified_slot_width t.s (373/1000) lo hi t.cp m t.δ hm hs hl hh hc h
-            · apply certified_shell_cap (fun i => (cell i).A) (fun i => (cell i).B) (fun i => (cell i).C)
-                (fun i => (cell i).up) (fun i => (cell i).sp) (fun i => (cell i).cp) (fun i => (cell i).sc)
-                (fun i => (cell i).δ) d leftCos rightCos cap
-              · intro i; exact (good i).2.1
-              · intro i; exact (good i).2.2.2.2.1
-              · intro i; exact (good i).2.2.2.2.2.1
-              · intro i; exact (good i).2.2.2.2.2.2.1
-              · intro i; exact (good i).2.2.2.2.2.2.2.1
-              · intro i; exact (good i).2.2.2.2.2.2.2.2.1
-              · exact hd0
-              · exact hd1
-              · decide +kernel
-
-          #print axioms bound
-          end N11Formalization.NineContinuousRow373
-          ''',file=f)
-          f.close()
-          print("Prepared a 32-slot row with",sum(a>0 for a in angles),"positive angles")
+                      print("  · skip",file=f)
+                  print("    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩",file=f)
+                  for k in range(10):
+                      if k==9:
+                          print("    · "+("left; decide +kernel" if a==-1 else "right; decide +kernel"),file=f)
+                      elif a>0 and k in (2,3,5,6):
+                          proof={2:"h0.le",3:"hπ.le",5:"hs",6:"hc"}[k]
+                          print(f"    · norm_num [cell,Slot.δ] <;> exact {proof}",file=f)
+                      elif k==3 and a==0:
+                          print("    · simpa [cell,Slot.δ] using Real.pi_pos.le",file=f)
+                      elif k==2 and a==-1:
+                          print("    · simpa [cell,Slot.δ] using Real.pi_pos.le",file=f)
+                      elif k==4 and a==-1:
+                          print("    · simpa [cell,Slot.δ] using pi_bracket.2.le",file=f)
+                      else:
+                          print("    · norm_num [cell,Slot.δ]",file=f)
+              import textwrap
+              print(textwrap.dedent(r'''
+              theorem bound (m d : ℝ) (hm : 0 ≤ m) (hl : (lo:ℝ) ≤ m) (hh : m ≤ (hi:ℝ))
+                  (hd0 : (leftCos:ℝ) ≤ Real.cos d) (hd1 : Real.cos d ≤ (rightCos:ℝ)) :
+                  (∀ i, (cell i).δ = Real.pi ∨
+                    2*m*((cell i).s:ℝ)*Real.cos (cell i).δ ≤ m^2+((cell i).s:ℝ)^2-(373/1000:ℝ)^2) ∧
+                  (∑ i, arcContribution ((cell i).A:ℝ) ((cell i).B:ℝ) ((cell i).C:ℝ) d (cell i).δ) ≤ (cap:ℝ) := by
+                constructor
+                · intro i
+                  let t := cell i
+                  obtain ⟨hs,_,_,_,_,_,hc,_,_,hw⟩ := good i
+                  rcases hw with h | h
+                  · exact Or.inl (by simp [Slot.δ,h])
+                  · right
+                    have hcast : ((373/1000:ℚ):ℝ) = (373/1000:ℝ) := by norm_num
+                    simpa only [hcast] using certified_slot_width t.s (373/1000) lo hi t.cp m t.δ hm hs hl hh hc h
+                · apply certified_shell_cap (fun i => (cell i).A) (fun i => (cell i).B) (fun i => (cell i).C)
+                    (fun i => (cell i).up) (fun i => (cell i).sp) (fun i => (cell i).cp) (fun i => (cell i).sc)
+                    (fun i => (cell i).δ) d leftCos rightCos cap
+                  · intro i; exact (good i).2.1
+                  · intro i; exact (good i).2.2.2.2.1
+                  · intro i; exact (good i).2.2.2.2.2.1
+                  · intro i; exact (good i).2.2.2.2.2.2.1
+                  · intro i; exact (good i).2.2.2.2.2.2.2.1
+                  · intro i; exact (good i).2.2.2.2.2.2.2.2.1
+                  · exact hd0
+                  · exact hd1
+                  · decide +kernel
+    
+              #print axioms bound
+              end N11Formalization.{MODULE}
+              '''.replace('{MODULE}',mod)),file=f)
+              f.close()
+          import os
+          full=os.environ["NINE_LOW_WINDOW"]=="full"
+          if not full:
+              hi,z,angles=j["cells"][0][0]
+              emit("NineContinuousRow373",0,D-R,hi,z,angles)
+              print("Prepared pilot row with",sum(a>0 for a in angles),"positive angles")
+          else:
+              count=0
+              for ty,lo in enumerate([D-R,j["el"],j["el"]]):
+                  for k,(hi,z,angles) in enumerate(j["cells"][ty]):
+                      emit(f"NineLowW0T{ty}P{k:02}",ty,lo,hi,z,angles)
+                      lo=hi
+                      count+=1
+                  assert lo==[D,j["eh"],D-R][ty]
+              assert count==53
+              print("Generated",count,"continuous rows for the complete zero-to-0.07 table")
           PY
-          timeout 420s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineContinuousRow373.olean NineContinuousRow373.lean' | tee ninecontinuous.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecontinuous.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' ninecontinuous.log)" -eq 1
-          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineContinuousRow373'
+          if [ "$NINE_LOW_WINDOW" = full ]; then
+            files=(NineLowW0T*P*.lean)
+            test "${#files[@]}" -eq 53
+          else
+            files=(NineContinuousRow373.lean)
+          fi
+          : > NineLowW0Verified.txt
+          for src in "${files[@]}"; do
+            mod="${src%.lean}"
+            timeout 420s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
+            if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
+            test "$(grep -c 'depends on axioms' "$mod.log")" -eq 1
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+            printf '%s\n' "$mod" >> NineLowW0Verified.txt
+          done
+
+      - name: Save verified low-offset continuous rows
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-window0]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-low-window0-rows
+          path: |
+            ${{ runner.temp }}/n11/project/NineLowW0T*P*.lean
+            ${{ runner.temp }}/n11/project/NineLowW0T*P*.olean
+            ${{ runner.temp }}/n11/project/NineLowW0Verified.txt
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Check binary chart subdivision and logic-only obstructions
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
@@ -3198,7 +3238,7 @@ jobs:
           timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3787,7 +3827,7 @@ jobs:
         id: ninechartselected
         env:
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
