@@ -2929,8 +2929,99 @@ jobs:
           test "$(grep -c 'depends on axioms' ninechartlogic.log)" -eq 7
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartLogic373'
 
+      - name: Verify polar coordinates, shell selection and core pair constraints
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-polar]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NinePolar373.lean <<'LEAN'
+          import NineChartLogic373
+          import NineFourierShell373
+          
+          namespace N11Formalization.NinePolar373
+          open NineChartLogic373 NineFourierAlgebra373
+          
+          /-- Adjacent certified shells cover the entire closed radial interval. -/
+          inductive Chain : ℝ → List (ℝ × ℝ) → ℝ → Prop
+            | nil (a : ℝ) : Chain a [] a
+            | cons {a b c : ℝ} {xs : List (ℝ × ℝ)} :
+                a ≤ b → Chain b xs c → Chain a ((a,b)::xs) c
+          
+          theorem select_shell {a b t : ℝ} {xs : List (ℝ × ℝ)}
+              (h : Chain a xs b) (ht : a ≤ t) (ht' : t ≤ b) (hab : a < b) :
+              ∃ p ∈ xs, p.1 ≤ t ∧ t ≤ p.2 := by
+            induction h with
+            | nil q => exact (lt_irrefl q hab).elim
+            | @cons a b c xs hab' hc ih =>
+                by_cases htb : t ≤ b
+                · exact ⟨(a,b), by simp, ht, htb⟩
+                · obtain ⟨p,hp,h₁,h₂⟩ :=
+                    ih (le_of_lt (lt_of_not_ge htb)) ht' ((lt_of_not_ge htb).trans_le ht')
+                  exact ⟨p, by simp [hp], h₁,h₂⟩
+          
+          theorem polar (x y : ℝ) : ∃ m d : ℝ, 0 ≤ m ∧
+              m^2 = x^2+y^2 ∧ m*Real.cos d = x ∧ m*Real.sin d = y := by
+            let z : ℂ := ⟨x,y⟩
+            exact ⟨‖z‖, Complex.arg z, norm_nonneg z, plane_norm_sq x y,
+              Complex.norm_mul_cos_arg z, Complex.norm_mul_sin_arg z⟩
+          
+          theorem axis_polar (e : ℝ) (he : 0 ≤ e) :
+              0 ≤ e ∧ e^2 = e^2+(0:ℝ)^2 ∧ e*Real.cos 0 = e ∧ e*Real.sin 0 = 0 := by
+            simp [he]
+          
+          /-- If the first hub cannot reach a pair of core witnesses, the other one must reach both. -/
+          theorem pair_hits (S r e x y U V : ℝ) (X Y : Fin 9 → ℝ)
+              (hr : 0 ≤ r) (hrs : 0 ≤ S-2*r)
+              (hcore : x^2+y^2 < (S-2*r)^2) (he : r^2 < (e-x)^2+y^2)
+              (ho : ∀ i, (S-r)^2 ≤ (X i)^2+(Y i)^2)
+              (cover : ∀ a b : ℝ, a^2+b^2 ≤ S^2 →
+                (e-a)^2+b^2 ≤ r^2 ∨ (U-a)^2+(V-b)^2 ≤ r^2 ∨
+                  ∃ i, (X i-a)^2+(Y i-b)^2 ≤ r^2) :
+              (U-x)^2+(V-y)^2 ≤ r^2 ∧ (U-x)^2+(V-(-y))^2 ≤ r^2 := by
+            have hS : 0 ≤ S := by linarith only [hrs,hr]
+            have hs : (S-2*r)^2 ≤ S^2 := by
+              have hp := mul_nonneg hr (show 0 ≤ S+(S-2*r) by linarith only [hrs,hS])
+              nlinarith only [hp]
+            have one (b : ℝ) (hb : b^2 = y^2) : (U-x)^2+(V-b)^2 ≤ r^2 := by
+              have hc : x^2+b^2 < (S-2*r)^2 := by rwa [hb]
+              rcases cover x b (hc.le.trans hs) with h | h | ⟨i,h⟩
+              · rw [hb] at h
+                exact ((not_lt_of_ge h) he).elim
+              · exact h
+              · exact ((not_lt_of_ge h) (outer_misses_core S r x b (X i) (Y i) hr hrs hc (ho i))).elim
+            exact ⟨one y rfl, one (-y) (by ring)⟩
+          
+          theorem pair_threshold (l m x y d r : ℝ)
+              (hl : 0 < l) (hm : l ≤ m) (hk : x^2+y^2-r^2 ≤ 0)
+              (up : (m*Real.cos d-x)^2+(m*Real.sin d-y)^2 ≤ r^2)
+              (dn : (m*Real.cos d-x)^2+(m*Real.sin d-(-y))^2 ≤ r^2) :
+              (l+(x^2+y^2-r^2)/l)/2 ≤ x*Real.cos d-y*|Real.sin d| := by
+            have hm0 := hl.trans_le hm
+            have hcos : (Real.cos d)^2+(Real.sin d)^2=1 := by
+              nlinarith only [Real.sin_sq_add_cos_sq d]
+            have hp := core_pair_requires_orientation m x y (Real.cos d) (Real.sin d) r hcos
+              (by nlinarith only [up]) (by nlinarith only [dn])
+            have hs : m+(x^2+y^2-r^2)/m ≤ 2*(x*Real.cos d-y*|Real.sin d|) := by
+              have he : m+(x^2+y^2-r^2)/m =
+                  (m^2+x^2+y^2-r^2)/m := by field_simp [ne_of_gt hm0] <;> ring
+              rw [he]
+              exact (div_le_iff₀ hm0).2 (by nlinarith only [hp])
+            linarith only [hs, quadratic_shell_mono l m _ hl hm hk]
+          
+          #print axioms select_shell
+          #print axioms polar
+          #print axioms axis_polar
+          #print axioms pair_hits
+          #print axioms pair_threshold
+          end N11Formalization.NinePolar373
+          LEAN
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NinePolar373.olean NinePolar373.lean' | tee ninepolar.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninepolar.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninepolar.log)" -eq 5
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NinePolar373'
+
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
