@@ -1195,6 +1195,61 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenFrozenPilot'
 
 
+
+      - name: Check the scaled ten-disk window contradiction
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > TenWindow373.lean <<'LEAN'
+          import ClippedTree373
+          namespace N11Formalization.TenWindow373
+          open N11Formalization.WeightedCapacity373 N11Formalization.TenBoxes373
+          open N11Formalization.ClippedTree373
+          def witnessOK (S R lo hi : ℤ) (p : Wpt) : Bool :=
+            decide (p.1^2+p.2.1^2 ≤ S^2) &&
+            decide (R^2 < (gapI lo hi p.1)^2 + (gapI 0 0 p.2.1)^2)
+
+          theorem witness_window_sound (S R lo hi : ℤ) (p : Wpt) (e : ℝ)
+              (h : witnessOK S R lo hi p = true) (hl : (lo : ℝ) ≤ e) (hh : e ≤ (hi : ℝ)) :
+              (p.1 : ℝ)^2+(p.2.1 : ℝ)^2 ≤ (S : ℝ)^2 ∧
+                (R : ℝ)^2 < (e-p.1)^2+(0-p.2.1)^2 := by
+            simp only [witnessOK, Bool.and_eq_true] at h
+            refine ⟨?_, ?_⟩
+            · have ho : p.1^2+p.2.1^2 ≤ S^2 := of_decide_eq_true h.1
+              exact_mod_cast ho
+            · have ho : R^2 < (gapI lo hi p.1)^2+(gapI 0 0 p.2.1)^2 := of_decide_eq_true h.2
+              have hb : InBox (lo : ℝ) (hi : ℝ) ((0 : ℤ) : ℝ) ((0 : ℤ) : ℝ) e 0 :=
+                ⟨hl, hh, by simp, by simp⟩
+              exact integer_gap_cannot_hit hb ho
+
+          theorem ten_window_impossible (S R lo hi : ℤ) (ps : List Wpt) (b : Box) (cap : ℕ)
+              (wok : ps.all (witnessOK S R lo hi) = true)
+              (bound : b.Sound (S-R) (S+R) (fun x y => wMass ps x y R ≤ cap))
+              (gap : 10*cap < total ps)
+              (X Y : Fin 10 → ℝ) (e : ℝ) (he₁ : (lo : ℝ) ≤ e) (he₂ : e ≤ (hi : ℝ))
+              (hcent : ∀ i, b.In (X i) (Y i) ∧
+                (↑(S-R) : ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (↑(S+R) : ℝ)^2)
+              (cover : ∀ x y : ℝ, x^2+y^2 ≤ (S : ℝ)^2 →
+                (e-x)^2+(0-y)^2 ≤ (R : ℝ)^2 ∨
+                ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (R : ℝ)^2) : False := by
+            apply impossible_list_mass ps X Y R cap
+            · intro p hp
+              have hh := List.all_eq_true.mp wok p hp
+              obtain ⟨inDisk, miss⟩ := witness_window_sound S R lo hi p e hh he₁ he₂
+              exact (cover p.1 p.2.1 inDisk).resolve_left (not_le_of_gt miss)
+            · intro i
+              exact bound (X i) (Y i) (hcent i).1 (hcent i).2.1 (hcent i).2.2
+            · simpa only [Fintype.card_fin] using gap
+
+          #print axioms witness_window_sound
+          #print axioms ten_window_impossible
+          end N11Formalization.TenWindow373
+          LEAN
+          timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenWindow373.olean TenWindow373.lean' | tee tenwindow.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tenwindow.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' tenwindow.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenWindow373'
+
       - name: Check a real clipped subtree of the ten-disk certificate
         run: |
           set -euo pipefail
@@ -1229,7 +1284,7 @@ jobs:
           def ps : List Wpt := {points}
           def cell : Box := {b}
           def t : Tree := {src}
-          theorem verified : verify 6270000 13730000 3730000 101322229 t cell ps = true := by decide
+          theorem verified : verify 6270000 13730000 3730000 101322229 t cell ps = true := by decide +kernel
           theorem actual_subtree_bound : cell.Sound 6270000 13730000
               (fun x y => wMass ps x y 3730000 ≤ 101322229) :=
             verify_sound _ _ _ _ _ _ _ verified
