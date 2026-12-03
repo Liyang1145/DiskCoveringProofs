@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 6 || 3 }}
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -4124,7 +4124,8 @@ jobs:
           copied={}
           root=None
           target=f"NineChartW{w}Complete373"
-          for lane in "abcdefghijkl":
+          labels="abcdefghijklmnopqr" if w in (2,3) else "abcdefghijkl"
+          for lane in labels:
               d=work/f"nine-chart-high-high-{lane}"
               assert (d/"NineChartHighAllParts.txt").read_text().splitlines()==expected,lane
               want=(d/"NineChartHighManifest.txt").read_text().splitlines()
@@ -4300,6 +4301,7 @@ jobs:
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
+          NINE_HIGH_WIDE: ${{ contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]') }}
           NINE_HIGH_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w3]') && '3' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w6]') && '6' || contains(github.event.head_commit.message, '[nine-w7]') && '7' || '2' }}
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 'high-full' || contains(github.event.head_commit.message, '[nine-high-pilot]') && 'high-pilot' || contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-window1-full]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') && !contains(github.event.head_commit.message, '[nine-high-join]') }}
@@ -4500,7 +4502,7 @@ jobs:
               weighted=sorted((k for k in range(len(sections)) if cost(k)>0),key=lambda k:(cost(k),k))
               assert len(weighted)>=3
               ids=range(len(sections))
-              labels=tuple("high-"+c for c in "abcdefghijkl")
+              labels=tuple("high-"+c for c in ("abcdefghijklmnopqr" if mode=="high-full" and os.environ["NINE_HIGH_WIDE"]=="true" else "abcdefghijkl"))
               lanes=[[] for _ in labels]
               loads=[0]*len(labels)
               for k in sorted(ids,key=lambda k:(-cost(k),k)):
@@ -4570,11 +4572,13 @@ jobs:
             failed=0
             : > NineChartHighVerified.txt
             : > NineChartHighFailed.txt
+            section_timeout=1500s
+            if [ "$NINE_HIGH_WIDE" = true ]; then section_timeout=2100s; fi
             while read -r mod; do
-              if timeout 1500s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" > "$mod.log" 2>&1 &&
+              if timeout -k 30s "$section_timeout" lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" > "$mod.log" 2>&1 &&
                  ! grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log" &&
                  grep -q 'depends on axioms' "$mod.log" &&
-                 timeout 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod" >> "$mod.log" 2>&1; then
+                 timeout -k 30s 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod" >> "$mod.log" 2>&1; then
                 printf '%s\n' "$mod" >> NineChartHighVerified.txt
               else
                 printf '%s\n' "$mod" >> NineChartHighFailed.txt
