@@ -186,7 +186,7 @@ jobs:
               (hcap : ∀ c, (∑ w, if hit w c then (1 : ℕ) else 0) ≤ 32) :
               ¬ (∀ w, ∃ c, hit w c) := by
             exact impossible_of_weighted_cap hit (fun _ => 1) 32 hcap (by
-        norm_num [Finset.sum_const, nsmul_eq_mul, Fintype.card_fin])
+              norm_num [Finset.sum_const, nsmul_eq_mul, Fintype.card_fin])
           
           #print axioms card_le_of_integer_span
           #print axioms eight_disks_fail
