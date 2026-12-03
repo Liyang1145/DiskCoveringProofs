@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -2781,7 +2781,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineShellPilot373'
 
       - name: Check binary chart subdivision and logic-only obstructions
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -2930,7 +2930,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartLogic373'
 
       - name: Check one frozen two-inner-disk weight certificate
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3032,8 +3032,11 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
 
-      - name: Compose a complete mixed nine-disk chart subtree
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+      - name: Compose the selected nine-disk chart region
+        id: ninechartselected
+        env:
+          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3119,14 +3122,19 @@ jobs:
           timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartCombine373.olean NineChartCombine373.lean' | tee ninecombined.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecombined.log; then exit 1; fi
           mkdir -p nine-chart-region
-          tar -xf ten-archive.tar.gz -C nine-chart-region --wildcards 'twoexact.py' 'charts/e1050000-1275000/*'
+          case "$NINE_CHART_MODE" in
+            small) export NINE_CHART_DIR=e1750000-1800000;;
+            pilot) export NINE_CHART_DIR=e1050000-1275000;;
+            *) exit 1;;
+          esac
+          tar -xf ten-archive.tar.gz -C nine-chart-region --wildcards 'twoexact.py' "charts/$NINE_CHART_DIR/*"
           python3 - <<'PY'
-          import json,sys
+          import json,sys,os
           from pathlib import Path
           root=Path("nine-chart-region")
           sys.path.insert(0,str(root))
           from twoexact import audit
-          d=root/"charts/e1050000-1275000"
+          d=root/"charts"/os.environ["NINE_CHART_DIR"]
           def key(q):return "_".join(map(str,q))+".json"
           def fetch(q):
               k=key(q)
@@ -3142,15 +3150,20 @@ jobs:
               assert sorted(rec["children"])==sorted([l,h])
               return i,m,l,h
           candidates=[]
+          stats={}
           def survey(q):
               kind,rec=fetch(q)
-              if kind=="logic":return 1,0,1,0
+              if kind=="logic":
+                  stats[tuple(q)]=(1,0,1,0)
+                  return stats[tuple(q)]
               if kind=="weights":
                   st=rec["stats"]
-                  return 1,1,0,(st["splits"]+1)*st["support"]
+                  stats[tuple(q)]=(1,1,0,(st["splits"]+1)*st["support"])
+                  return stats[tuple(q)]
               i,m,l,h=children(q,rec)
               out=tuple(a+b for a,b in zip(survey(l),survey(h),strict=True))
               if out[1] and out[2]:candidates.append((out[3],out[0],q))
+              stats[tuple(q)]=out
               return out
           rr=json.loads((d/"done.json").read_bytes())
           assert survey(rr["root"])[0]==rr["leaves"]
@@ -3173,12 +3186,17 @@ jobs:
               t=walk((-13730000,13730000,-13730000,13730000))
               assert cursor==len(code)
               return t
-          with open("NineChartMixedPilot373.lean","w") as f:
-              print("import NineChartCombine373\nnamespace N11Formalization.NineChartMixedPilot373\nopen NineChartCombine373 NineChartLogic373 TenBoxes373 ClippedTree373",file=f)
+          def write(mod,q,refs,imports=()):
+              f=open(mod+".lean","w")
+              print("import NineChartCombine373",file=f)
+              for imp in imports: print("import "+imp,file=f)
+              print(f"namespace N11Formalization.{mod}\nopen NineChartCombine373 NineChartLogic373 TenBoxes373 ClippedTree373",file=f)
               print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
+              global counter
               counter=0
               def emit(q):
                   global counter
+                  if tuple(q) in refs:return refs[tuple(q)]
                   i=counter;counter+=1
                   name=f"node{i}"
                   kind,rec=fetch(q)
@@ -3208,15 +3226,61 @@ jobs:
                   print(f"theorem {name} : ({b}:HubRegion).All Bad := {pr}",file=f)
                   return name
               top=emit(q)
-              print(f"#print axioms {top}\nend N11Formalization.NineChartMixedPilot373",file=f)
+              print(f"theorem complete : ({box(q)}:HubRegion).All Bad := {top}",file=f)
+              print(f"#print axioms complete\nend N11Formalization.{mod}",file=f)
+              f.close()
+          if os.environ["NINE_CHART_MODE"]=="pilot":
+              write("NineChartMixedPilot373",q,{})
+          else:
+              rr0=rr["root"]
+              assert rr0==[1750000,1800000,-6270000,6270000,0,6270000] and rr["leaves"]==106
+              sections=[]
+              def section(q):
+                  n,_,_,work=stats[tuple(q)]
+                  kind,rec=fetch(q)
+                  if kind!="splits" or (n<=8 and work<=250000):
+                      sections.append(q);return
+                  _,_,l,h=children(q,rec)
+                  section(l);section(h)
+              section(rr0)
+              assert sum(stats[tuple(q)][0] for q in sections)==106
+              refs={};modules=[]
+              for k,q in enumerate(sections):
+                  name=f"NineChartSmallPart{k:02}"
+                  write(name,q,{})
+                  refs[tuple(q)]=f"N11Formalization.{name}.complete"
+                  modules.append(name)
+              print("Complete offset interval",rr0,"generated sections",len(sections))
+              write("NineChartSmall373",rr0,refs,modules)
           PY
-          timeout 300s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartMixedPilot373.olean NineChartMixedPilot373.lean' | tee ninecombinedpilot.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninecombinedpilot.log; then exit 1; fi
-          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartMixedPilot373'
+          if [ "$NINE_CHART_MODE" = small ]; then
+            modules=(NineChartSmallPart*.lean NineChartSmall373.lean)
+          else
+            modules=(NineChartMixedPilot373.lean)
+          fi
+          for src in "${modules[@]}"; do
+            mod="${src%.lean}"
+            timeout 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
+            if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+          done
+
+      - name: Preserve the complete small chart proof
+        if: ${{ !cancelled() && steps.ninechartselected.outcome == 'success' && contains(github.event.head_commit.message, '[nine-small-chart]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-chart-small-kernel-modules
+          path: |
+            ${{ runner.temp }}/n11/project/NineChartSmall*.olean
+            ${{ runner.temp }}/n11/project/NineChartCombine373.olean
+            ${{ runner.temp }}/n11/project/NineChart373.olean
+            ${{ runner.temp }}/n11/project/NineChartLogic373.olean
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Check every frozen Fourier shell and strict window gap
         id: nineshellsfull
-        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && contains(github.event.head_commit.message, '[nine-shells]') }}
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-small-chart' && contains(github.event.head_commit.message, '[nine-shells]') }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -3235,16 +3299,20 @@ jobs:
           for jno,p in enumerate(paths):
               j=json.loads(p.read_bytes())
               assert j["q"]==9 and len(j["cap"])==3
-              es=j["el"];eh=j["eh"]; X,Y=j["p"]
+              es=j["el"];eh=j["eh"]; pair=j["p"]
+              X,Y=pair if pair is not None else (0,0)
               rings=j["rings"];g0,g1,g2=j["cap"]
               geom=[
                 f"decide (0 ≤ {E(es)} ∧ {E(es)} ≤ {E(eh)} ∧ {E(eh)} ≤ {E(R)})",
-                f"decide ({E(X)} ≤ {E(es)} ∧ 0 ≤ {E(Y)})",
-                f"decide ({E(R)}^2 < ({E(es)}-{E(X)})^2+{E(Y)}^2)",
-                f"decide ({E(X)}^2+{E(Y)}^2 < min ({E(D)}-2*{E(R)})^2 ({E(R)}^2))",
                 f"decide (9*{E(g0)}+{E(g1)}+{E(g2)} < {E(PLO)}*{E(j['mass'])})",
                 f"decide (([{','.join(E(A) for _,A,_,_ in rings)}] : List ℤ).sum = {E(j['mass'])})",
               ]
+              if pair is not None:
+                  geom.extend([
+                    f"decide ({E(X)} ≤ {E(es)} ∧ 0 ≤ {E(Y)})",
+                    f"decide ({E(R)}^2 < ({E(es)}-{E(X)})^2+{E(Y)}^2)",
+                    f"decide ({E(X)}^2+{E(Y)}^2 < min ({E(D)}-2*{E(R)})^2 ({E(R)}^2))",
+                  ])
               for s,A,B,C in rings:
                   geom.append(f"decide (0 < {E(s)} ∧ {E(s)} ≤ {E(D)} ∧ {E(s)} ≠ {E(R)} ∧ |{E(B)}| + |{E(C)}| ≤ {E(A)})")
               shell=[]
@@ -3253,7 +3321,7 @@ jobs:
                       h,z=item[:2]
                       rows=[f"decide ({E(l)} ≤ {E(h)} ∧ {E(h)} ≤ {E(endpoint)})"]
                       if len(item)==2:
-                          assert ty==2 and z==0
+                          assert ty==2 and z==0 and pair is not None
                           rows.append(f"decide (0 < {E(l)} ∧ 2*{E(l)}* |{E(X)}| < {E(l)}^2+{E(X)}^2+{E(Y)}^2-{E(R)}^2)")
                       else:
                           aa=bb=cc=0
@@ -3271,6 +3339,7 @@ jobs:
                           if ty<2:
                               rows.append(f"decide ({E(z)} = {E(Z)})")
                           elif z<Z:
+                              assert pair is not None
                               y=math.isqrt(Z*Z-z*z)
                               k=E(l)+"^2+"+E(X)+"^2+"+E(Y)+"^2-"+E(R)+"^2"
                               rows.append(f"decide (0 < {E(l)} ∧ -{E(Z)} ≤ {E(z)} ∧ {E(y)}^2 ≤ {E(Z)}^2-{E(z)}^2 ∧ 2*{E(l)}*{E(X)} < ({k}) ∧ 2*{E(l)}*({E(X)}*{E(z)}-{E(Y)}*{E(y)}) < ({k})*{E(Z)})")
