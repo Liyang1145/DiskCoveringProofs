@@ -2111,14 +2111,14 @@ jobs:
               have ht := abs_add_le (Real.sin δ*Real.cos δ-sp*cp) (sp*cp-sc)
               rw [show Real.sin δ*Real.cos δ-sp*cp+(sp*cp-sc)=Real.sin δ*Real.cos δ-sc by ring] at ht
               linarith only [hm, ht, hfloor]
-            have hb : B*z*(Real.sin δ-sp) ≤ |B|*ε := by
+            have hb : B*z*(Real.sin δ-sp) ≤ |B| * ε := by
               refine (le_abs_self _).trans ?_
               rw [abs_mul, abs_mul]
               have ht : |z|*|Real.sin δ-sp| ≤ ε := by
                 simpa only [one_mul] using mul_le_mul hz hs (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
               rw [mul_assoc]
               exact mul_le_mul_of_nonneg_left ht (abs_nonneg B)
-            have hc' : C*w*(Real.sin δ*Real.cos δ-sc) ≤ |C|*(3*ε) := by
+            have hc' : C*w*(Real.sin δ*Real.cos δ-sc) ≤ |C| * (3*ε) := by
               refine (le_abs_self _).trans ?_
               rw [abs_mul, abs_mul]
               have ht : |w|*|Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
@@ -2135,13 +2135,28 @@ jobs:
               Real.cos δ ≤ min 1 (cp+ε) := by
             exact le_min (Real.cos_le_one _) (by linarith only [(abs_le.mp h).2])
 
+          theorem sum_rounded_arcs {κ : Type*} [Fintype κ] (A B C δ angleUp sp cp sc : κ → ℝ)
+              (d ε : ℝ) (he0 : 0 ≤ ε) (hA : ∀ k, 0 ≤ A k) (hδ : ∀ k, δ k ≤ angleUp k)
+              (hs : ∀ k, |Real.sin (δ k)-sp k| ≤ ε) (hc : ∀ k, |Real.cos (δ k)-cp k| ≤ ε)
+              (hcp : ∀ k, |cp k| ≤ 1) (hfloor : ∀ k, |sp k*cp k-sc k| ≤ ε) :
+              (∑ k, arcContribution (A k) (B k) (C k) d (δ k)) ≤
+              NineFourierAlgebra373.q
+                (∑ k, A k*angleUp k+(|B k|+4*|C k|)*ε)
+                (∑ k, B k*sp k) (∑ k, C k*sc k) (Real.cos d) := by
+            have h := Finset.sum_le_sum (s := Finset.univ) (fun k _ =>
+              rounded_arc_upper (A k) (B k) (C k) d (δ k) (angleUp k) (sp k) (cp k) (sc k) ε
+                (hA k) he0 (hδ k) (hs k) (hc k) (hcp k) (hfloor k))
+            unfold NineFourierAlgebra373.q
+            simpa only [Finset.sum_add_distrib, Finset.sum_mul] using h
+
+          #print axioms sum_rounded_arcs
           #print axioms rounded_arc_upper
           #print axioms upper_cos_from_rounding
           end N11Formalization.NineRounding373
           LEAN
           timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineRounding373.olean NineRounding373.lean' | tee ninerounding.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninerounding.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' ninerounding.log)" -eq 2
+          test "$(grep -c 'depends on axioms' ninerounding.log)" -eq 3
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRounding373'
 
       - name: Kernel-check trigonometric enclosures used by the Fourier certificate
