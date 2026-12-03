@@ -2374,7 +2374,10 @@ jobs:
             unfold rowValid at h
             obtain ⟨h0,hπ,hs,hc⟩ := of_decide_eq_true h
             have ht : (0:ℝ) < (x.t:ℝ) := by exact_mod_cast h0
-            have htp : (x.t:ℝ) ≤ (3141592653:ℝ)/1000000000 := by exact_mod_cast hπ
+            have htp' : (x.t:ℝ) ≤ ((3141592653/1000000000:ℚ):ℝ) := by exact_mod_cast hπ
+            have htp : (x.t:ℝ) ≤ (3141592653:ℝ)/1000000000 := by
+              push_cast at htp'
+              exact htp'
             refine ⟨ht, htp.trans_lt pi_bracket.1, rounded_sin _ _ ht ?_, rounded_cos _ _ ht ?_⟩
             · have hr : ((|(polyQ true 30 x.t)-x.sq|+x.t^31/(Nat.factorial 31:ℚ):ℚ):ℝ)
                   ≤ ((1/1000000000:ℚ):ℝ) := by exact_mod_cast hs
@@ -2422,6 +2425,67 @@ jobs:
           timeout 190s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineTrigBatchPilot373.olean NineTrigBatchPilot373.lean' | tee ninebatchpilot.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninebatchpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrigBatchPilot373'
+
+      - name: Kernel-check the complete frozen positive angle table
+        id: nineanglesfull
+        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true' && contains(github.event.head_commit.message, '[nine-angles]')
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          python3 - <<'PY'
+          import json,sys
+          from pathlib import Path
+          data=Path("nine-fourier-input")
+          sys.path.insert(0,str(data))
+          from fourier import trig
+          paths=sorted((data/"fourier").glob("*.json"))
+          assert len(paths)==2
+          codes=set()
+          for p in paths:
+              value=json.loads(p.read_bytes())
+              codes.update(a for group in value["cells"] for row in group if len(row)==3 for a in row[2])
+          assert len(codes)==6860 and codes >= {-1,0}
+          ps=sorted(a for a in codes if a>0)
+          assert len(ps)+2==len(codes)
+          for no in range(0,len(ps),512):
+              mod=f"NineAngles373Part{no//512:02}"
+              group=ps[no:no+512]
+              with open(mod+".lean","w") as f:
+                  print(f"import NineTrigBatch373\nnamespace N11Formalization.{mod}\nopen NineTrigBatch373",file=f)
+                  print("set_option maxRecDepth 30000\nset_option maxHeartbeats 0",file=f)
+                  for sub in range(0,len(group),64):
+                      name=f"rows{sub//64}"
+                      rows=group[sub:sub+64]
+                      print(f"def {name} : List AngleRow := [",file=f)
+                      for i,a in enumerate(rows):
+                          ss,co=trig(a)
+                          print(f"  ⟨{a}, ({ss}), ({co})⟩"+("," if i+1<len(rows) else "]"),file=f)
+                      print(f"theorem valid_{name} : {name}.all rowValid = true := by decide +kernel",file=f)
+                      print(f"theorem real_{name} : ∀ x ∈ {name}, RowSound x := batch_sound {name} valid_{name}",file=f)
+                      print(f"#print axioms real_{name}",file=f)
+                  print(f"end N11Formalization.{mod}",file=f)
+          print(f"Generated {len(ps)} positive codes; special codes -1 and 0 have exact identities in NineTrigPilot373.")
+          PY
+          for src in NineAngles373Part*.lean; do
+            mod="${src%.lean}"
+            timeout 400s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
+            if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
+          done
+
+      - name: Preserve the kernel-checked angle table
+        if: ${{ !cancelled() && steps.nineanglesfull.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-angle-kernel-modules
+          path: |
+            ${{ runner.temp }}/n11/project/NineAngles373Part*.lean
+            ${{ runner.temp }}/n11/project/NineAngles373Part*.olean
+            ${{ runner.temp }}/n11/project/NineTrig373.olean
+            ${{ runner.temp }}/n11/project/NineTrigPilot373.olean
+            ${{ runner.temp }}/n11/project/NineTrigBatch373.olean
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Prove the Fourier coefficient rounding budget
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
@@ -2573,10 +2637,13 @@ jobs:
           from twoexact import audit
           paths=sorted((root/"charts/e1050000-1275000/weights").glob("*.json"))
           assert len(paths)==453
-          j=json.loads(paths[0].read_bytes())
+          raw=json.loads(paths[0].read_bytes())
+          j=raw["case"]
+          assert raw["box"] == j["E"][:2]+j["F"] and j["E"][2:] == [0,0]
           S,R=j["S"],j["R"]
           assert (S,R,j["nouter"]) == (10000000,3730000,9)
-          code,stats=audit(j)
+          code,stats=audit(j,raw['tree'])
+          assert stats == raw['stats']
           pos=0
           def tree(q):
               global pos
