@@ -3482,11 +3482,12 @@ jobs:
               · exact Or.inr (Or.inl (by nlinarith only [hg]))
               · exact Or.inr (Or.inr ⟨i,by nlinarith only [hg]⟩)
           
-          theorem scaled_nine_setup (cx cy : Fin 11 → ℝ)
+          theorem scaled_nine_setup_unit (cx cy : Fin 11 → ℝ)
               (normed : ∀ k, (cx k)^2+(cy k)^2 ≤ 1)
               (cover : Covers11 cx cy (373/1000))
               (hc : (outerSet cx cy (373/1000)).card = 9) :
-              ∃ e u v : ℝ, 0 ≤ e ∧ e ≤ 3730000 ∧ 0 ≤ v ∧ Nonempty (State e u v) := by
+              ∃ e u v : ℝ, 0 ≤ e ∧ e ≤ 3730000 ∧ 0 ≤ v ∧
+                ∃ q : State e u v, ∀ k, (q.X k)^2+(q.Y k)^2 ≤ (10000000:ℝ)^2 := by
             obtain ⟨i,j,en,hj,hi,hn,ht,he⟩ := partition_nine cx cy cover hc
             obtain ⟨a,b,hab,hax,hay⟩ := polar_center (cx i) (cy i)
             let X (k : Fin 11) := (10000000:ℝ)*rotX a b (cx k) (cy k)
@@ -3535,19 +3536,34 @@ jobs:
                 · exact Or.inl (by simpa only [hiXY.1,hiXY.2] using hit)
                 · exact Or.inr (Or.inl hit)
                 · exact Or.inr (Or.inr ⟨t,by simpa only [Function.comp_apply,ht'] using hit⟩)
+            have hu (k : Fin 9) : (X (en k))^2+(Y (en k))^2 ≤ (10000000:ℝ)^2 := by
+              rw [hrot]
+              nlinarith only [normed (en k)]
             by_cases hv : 0 ≤ Y j
-            · exact ⟨e,X j,Y j,h0,hb,hv,⟨q⟩⟩
-            · exact ⟨e,X j,-Y j,h0,hb,by linarith only [lt_of_not_ge hv],⟨reflect_state q⟩⟩
+            · exact ⟨e,X j,Y j,h0,hb,hv,q,hu⟩
+            · refine ⟨e,X j,-Y j,h0,hb,by linarith only [lt_of_not_ge hv],reflect_state q,?_⟩
+              intro k
+              change (X (en k))^2+(-Y (en k))^2 ≤ (10000000:ℝ)^2
+              simpa only [neg_sq] using hu k
           
+          theorem scaled_nine_setup (cx cy : Fin 11 → ℝ)
+              (normed : ∀ k, (cx k)^2+(cy k)^2 ≤ 1)
+              (cover : Covers11 cx cy (373/1000))
+              (hc : (outerSet cx cy (373/1000)).card = 9) :
+              ∃ e u v : ℝ, 0 ≤ e ∧ e ≤ 3730000 ∧ 0 ≤ v ∧ Nonempty (State e u v) := by
+            obtain ⟨e,u,v,h0,hb,hv,q,_⟩ := scaled_nine_setup_unit cx cy normed cover hc
+            exact ⟨e,u,v,h0,hb,hv,⟨q⟩⟩
+
           #print axioms inner_of_not_touch
           #print axioms partition_nine
           #print axioms reflect_state
+          #print axioms scaled_nine_setup_unit
           #print axioms scaled_nine_setup
           end N11Formalization.NineSimilarity373
           LEAN
           timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineSimilarity373.olean NineSimilarity373.lean' | tee ninenorm.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninenorm.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' ninenorm.log)" -eq 4
+          test "$(grep -c 'depends on axioms' ninenorm.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineSimilarity373'
 
       - name: Bridge scaled nine-disk coverage to a Fourier ring contradiction
@@ -3751,7 +3767,7 @@ jobs:
             have hcos : |Real.cos d| ≤ 1 := abs_le.mpr ⟨Real.neg_one_le_cos _,Real.cos_le_one _⟩
             have hu : x*Real.cos d ≤ |x| := calc
               _ ≤ |x*Real.cos d| := le_abs_self _
-              _ = |x|*|Real.cos d| := abs_mul _ _
+              _ = |x| * |Real.cos d| := abs_mul _ _
               _ ≤ |x| := by simpa only [mul_one] using mul_le_mul_of_nonneg_left hcos (abs_nonneg x)
             linarith only [hc,need,hh,hu]
           
