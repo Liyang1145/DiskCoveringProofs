@@ -14,12 +14,12 @@ jobs:
   lean-kernel-replay:
     if: ${{ !contains(github.event.head_commit.message, '[nine-join-prep]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (contains(github.event.head_commit.message, '[nine-shard-full]') || contains(github.event.head_commit.message, '[nine-low-window1-full]')) && 330 || 180 }}
+    timeout-minutes: ${{ (contains(github.event.head_commit.message, '[nine-shard-full]') || contains(github.event.head_commit.message, '[nine-low-window1-full]') || contains(github.event.head_commit.message, '[nine-high-run]')) && 330 || 180 }}
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 6 || 3 }}
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -4215,7 +4215,8 @@ jobs:
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
-          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
+          NINE_HIGH_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w3]') && '3' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w6]') && '6' || contains(github.event.head_commit.message, '[nine-w7]') && '7' || '2' }}
+          NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 'high-full' || contains(github.event.head_commit.message, '[nine-high-pilot]') && 'high-pilot' || contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && matrix.window != 'nine-shells' && !contains(github.event.head_commit.message, '[nine-polar]') && !contains(github.event.head_commit.message, '[nine-normalize]') && !contains(github.event.head_commit.message, '[nine-ring-bridge]') && !contains(github.event.head_commit.message, '[nine-low-row]') && !contains(github.event.head_commit.message, '[nine-low-window0]') && !contains(github.event.head_commit.message, '[nine-low-window1-pilot]') && !contains(github.event.head_commit.message, '[nine-low-window1-full]') && !contains(github.event.head_commit.message, '[nine-low-geometry]') && !contains(github.event.head_commit.message, '[nine-low-glue]') }}
         run: |
           set -euo pipefail
@@ -4224,6 +4225,17 @@ jobs:
           case "$NINE_CHART_MODE" in
             small|shard-pilot|shard-full) export NINE_CHART_DIR=e1750000-1800000;;
             pilot) export NINE_CHART_DIR=e1050000-1275000;;
+            high-pilot|high-full)
+              case "$NINE_HIGH_WINDOW" in
+                2) NINE_CHART_DIR=e1050000-1275000;;
+                3) NINE_CHART_DIR=e1275000-1450000;;
+                4) NINE_CHART_DIR=e1450000-1600000;;
+                5) NINE_CHART_DIR=e1600000-1750000;;
+                6) NINE_CHART_DIR=e1750000-1800000;;
+                7) NINE_CHART_DIR=e1800000-3730000;;
+                *) exit 1;;
+              esac
+              export NINE_CHART_DIR;;
             *) exit 1;;
           esac
           tar -xf ten-archive.tar.gz -C nine-chart-region --wildcards 'twoexact.py' "charts/$NINE_CHART_DIR/*"
@@ -4363,7 +4375,7 @@ jobs:
                       code,st=audit(v,rec["tree"]);assert st==rec["stats"]
                       points=",".join(f"(({x}), ({y}), {w})" for x,y,w in v["P"])
                       print(f"def p{i} : List Wpt := [{points}]",file=f)
-                      if os.environ["NINE_CHART_MODE"]=="shard-pilot" or (os.environ["NINE_CHART_MODE"]=="shard-full" and (st["splits"]+1)*st["support"]>250000):
+                      if os.environ["NINE_CHART_MODE"]=="shard-pilot" or (os.environ["NINE_CHART_MODE"] in ("shard-full","high-full","high-pilot") and (st["splits"]+1)*st["support"]>250000):
                           bound=emit_sharded(f,i,code,v["P"],st["worst_cap"])
                           pr=f"weight_region_of_bound {b} p{i} {st['worst_cap']} (by decide +kernel) {bound} (by decide +kernel)"
                       else:
@@ -4375,8 +4387,51 @@ jobs:
               print(f"theorem complete : ({box(q)}:HubRegion).All Bad := {top}",file=f)
               print(f"#print axioms complete\nend N11Formalization.{mod}",file=f)
               f.close()
-          if os.environ["NINE_CHART_MODE"]=="pilot":
+          mode=os.environ["NINE_CHART_MODE"]
+          if mode=="pilot":
               write("NineChartMixedPilot373",q,{})
+          elif mode in ("high-full","high-pilot"):
+              tab={2:(1050000,1275000,464),3:(1275000,1450000,394),
+                   4:(1450000,1600000,331),5:(1600000,1750000,287),
+                   6:(1750000,1800000,106),7:(1800000,3730000,295)}
+              w=int(os.environ["NINE_HIGH_WINDOW"])
+              lo,hi,count=tab[w]
+              rr0=rr["root"]
+              assert rr0==[lo,hi,-6270000,6270000,0,6270000]
+              assert rr["leaves"]==count
+              sections=[]
+              def collect(box):
+                  kind,rec=fetch(box)
+                  n,_,_,work=stats[tuple(box)]
+                  if kind!="splits" or (n<=8 and work<=175000):
+                      sections.append(box)
+                  else:
+                      _,_,l,h=children(box,rec)
+                      collect(l)
+                      collect(h)
+              collect(rr0)
+              def cost(k):return stats[tuple(sections[k])][3]
+              assert sum(stats[tuple(b)][0] for b in sections)==count
+              weighted=sorted((k for k in range(len(sections)) if cost(k)>0),key=lambda k:(cost(k),k))
+              assert len(weighted)>=3
+              ids=range(len(sections))
+              lanes=[[] for _ in range(6)]
+              loads=[0]*6
+              for k in sorted(ids,key=lambda k:(-cost(k),k)):
+                  lane=min(range(6),key=lambda i:(loads[i],i))
+                  lanes[lane].append(k)
+                  loads[lane]+=cost(k)+20000
+              lane=("high-a","high-b","high-c","high-d","high-e","high-f").index(os.environ["TEN_WINDOW"])
+              selected=sorted(lanes[lane]) if mode=="high-full" else [weighted[[len(weighted)//2,3*len(weighted)//4,-1][lane]]]
+              names=[f"NineChartW{w}Part{k:03}" for k in ids]
+              refs={tuple(b):f"N11Formalization.{names[k]}.complete" for k,b in enumerate(sections)}
+              print(f"Chart w{w}: {count} leaves, {len(sections)} sections; estimated work {loads}; sizes",list(map(len,lanes)))
+              for k in selected:
+                  print("Generating",names[k],"work",cost(k))
+                  write(names[k],sections[k],{})
+              write(f"NineChartW{w}Complete373",rr0,refs,names)
+              Path("NineChartHighManifest.txt").write_text("".join(names[k]+"\n" for k in selected))
+              Path("NineChartHighAllParts.txt").write_text("".join(n+"\n" for n in names))
           else:
               rr0=rr["root"]
               assert rr0==[1750000,1800000,-6270000,6270000,0,6270000] and rr["leaves"]==106
@@ -4424,6 +4479,24 @@ jobs:
           else
             modules=(NineChartMixedPilot373.lean)
           fi
+          if [[ "$NINE_CHART_MODE" = high-* ]]; then
+            failed=0
+            : > NineChartHighVerified.txt
+            : > NineChartHighFailed.txt
+            while read -r mod; do
+              if timeout 1500s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" > "$mod.log" 2>&1 &&
+                 ! grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log" &&
+                 grep -q 'depends on axioms' "$mod.log" &&
+                 timeout 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod" >> "$mod.log" 2>&1; then
+                printf '%s\n' "$mod" >> NineChartHighVerified.txt
+              else
+                printf '%s\n' "$mod" >> NineChartHighFailed.txt
+                failed=1
+              fi
+              tail -12 "$mod.log"
+            done < NineChartHighManifest.txt
+            exit "$failed"
+          fi
           : > NineChartSmallVerified.txt
           for src in "${modules[@]}"; do
             mod="${src%.lean}"
@@ -4447,6 +4520,19 @@ jobs:
             ${{ runner.temp }}/n11/project/NineChartCombine373.olean
             ${{ runner.temp }}/n11/project/NineChart373.olean
             ${{ runner.temp }}/n11/project/NineChartLogic373.olean
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Save parametric high-chart sections and completeness manifest
+        if: ${{ !cancelled() && steps.ninechartselected.outcome != 'skipped' && (contains(github.event.head_commit.message, '[nine-high-run]') || contains(github.event.head_commit.message, '[nine-high-pilot]')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nine-chart-high-${{ matrix.window }}
+          path: |
+            ${{ runner.temp }}/n11/project/NineChartW*.lean
+            ${{ runner.temp }}/n11/project/NineChartW*.olean
+            ${{ runner.temp }}/n11/project/NineChartW*.log
+            ${{ runner.temp }}/n11/project/NineChartHigh*.txt
           if-no-files-found: error
           retention-days: 14
 
