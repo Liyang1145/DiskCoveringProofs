@@ -529,8 +529,8 @@ jobs:
             rw [ei, ej, validPair, if_pos (And.intro hi hj)] at hh
             exact hh
 
-          def realX (i : Fin 257) : ℝ := ((point i.val).1 : ℝ) / (point i.val).2.2
-          def realY (i : Fin 257) : ℝ := ((point i.val).2.1 : ℝ) / (point i.val).2.2
+          noncomputable def realX (i : Fin 257) : ℝ := ((point i.val).1 : ℝ) / (point i.val).2.2
+          noncomputable def realY (i : Fin 257) : ℝ := ((point i.val).2.1 : ℝ) / (point i.val).2.2
 
           theorem realUnitAt (i : Fin 257) : realX i^2 + realY i^2 = 1 := by
             have hd : (0 : ℝ) < ((point i.val).2.2 : ℝ) := by exact_mod_cast (unitAt i).1
@@ -544,7 +544,10 @@ jobs:
             have hnf : isNear i.val j.val = false := by
               cases e : isNear i.val j.val with
               | false => rfl
-              | true => exact (hn (of_decide_eq_true e)).elim
+              | true =>
+                have ht : min (((j.val : ℤ) - i.val) % 257) (((i.val : ℤ) - j.val) % 257) ≤ 31 :=
+                  of_decide_eq_true e
+                exact (hn ht).elim
             have hs : isSeparated (point i.val) (point j.val) = true := by
               simpa only [good, hnf, Bool.false_or] using pairAt i j
             exact separated_real _ _ _ _ _ _ (unitAt i).1 (unitAt j).1 (of_decide_eq_true hs)
@@ -575,6 +578,61 @@ jobs:
             lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
             echo "$mod: kernel replay passed" | tee -a "$GITHUB_STEP_SUMMARY"
           done < perimeter-block-modules
+
+      - name: Check radial projection and ten-boundary-disk lemmas
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > RadialReduction373.lean <<'LEAN'
+          import Mathlib
+          namespace N11Formalization.RadialReduction373
+
+          theorem project_outside_nonexpanding (px py ux uy d : ℝ)
+              (hp : px^2 + py^2 ≤ 1) (hu : ux^2 + uy^2 = 1) (hd : 1 ≤ d) :
+              (px-ux)^2 + (py-uy)^2 ≤ (px-d*ux)^2 + (py-d*uy)^2 := by
+            have hdot : ux*px + uy*py ≤ 1 := by
+              nlinarith only [hp, hu, sq_nonneg (ux-px), sq_nonneg (uy-py)]
+            have hmul : 0 ≤ (d-1)*(d+1-2*(ux*px+uy*py)) :=
+              mul_nonneg (by linarith only [hd]) (by linarith only [hd, hdot])
+            have hscale := congrArg (fun t : ℝ => d^2 * t) hu
+            nlinarith only [hmul, hscale, hu]
+
+          theorem boundary_center_norm {E : Type*} [SeminormedAddCommGroup E]
+              (p c : E) (r : ℝ) (hp : ‖p‖ = 1) (hit : ‖p-c‖ ≤ r) :
+              1-r ≤ ‖c‖ := by
+            have h := norm_add_le (p-c) c
+            rw [sub_add_cancel, hp] at h
+            linarith only [h, hit]
+
+          theorem outside_cannot_hit_inner {E : Type*} [SeminormedAddCommGroup E]
+              (p c : E) (r : ℝ) (hp : ‖p‖ < 1-2*r) (hc : 1-r ≤ ‖c‖) :
+              r < ‖p-c‖ := by
+            have h := norm_add_le (c-p) p
+            rw [sub_add_cancel, norm_sub_rev c p] at h
+            linarith only [h, hp, hc]
+
+          theorem ten_outer_hub_offset (r e : ℝ) (hr : 0 ≤ r) (he : e ≤ r)
+              (hub : ∀ t : ℝ, 0 ≤ t → t < 1-2*r → (-t-e)^2 ≤ r^2) :
+              e ≤ 3*r-1 := by
+            by_contra! hn
+            let t := ((1-2*r)+(r-e))/2
+            have ht0 : 0 ≤ t := by dsimp [t]; linarith only [he, hn]
+            have ht1 : t < 1-2*r := by dsimp [t]; linarith only [hn]
+            have ht2 : r < t+e := by dsimp [t]; linarith only [hn]
+            have h := hub t ht0 ht1
+            have hpos := mul_pos (sub_pos.mpr ht2) (show 0 < t+e+r by linarith only [ht2, hr])
+            nlinarith only [h, hpos]
+
+          #print axioms project_outside_nonexpanding
+          #print axioms boundary_center_norm
+          #print axioms outside_cannot_hit_inner
+          #print axioms ten_outer_hub_offset
+          end N11Formalization.RadialReduction373
+          LEAN
+          timeout 100s lake env lean -j1 -o RadialReduction373.olean RadialReduction373.lean | tee radial.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' radial.log; then exit 1; fi
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' radial.log)" -eq 4
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v RadialReduction373'
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
