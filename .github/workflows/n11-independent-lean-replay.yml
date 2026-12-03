@@ -3660,6 +3660,101 @@ jobs:
           test "$(grep -c 'depends on axioms' ninenorm.log)" -eq 5
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineSimilarity373'
 
+      - name: Replay conditional closure of all nine-disk windows and boundary counts
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-final-glue]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > N11Closure373.lean <<'LEAN'
+          import NineSimilarity373
+
+          namespace N11Formalization.N11Closure373
+          open RadialReduction373 NineChartCombine373 NineChartLogic373 TenBoxes373
+
+          def LowWindow (lo hi : ℝ) : Prop :=
+            ∀ (e u v : ℝ) (q : State e u v), lo ≤ e → e ≤ hi →
+              (∀ i, (q.X i)^2+(q.Y i)^2 ≤ (10000000:ℝ)^2) → False
+
+          def highRegion (lo hi : ℤ) : HubRegion :=
+            ⟨lo, hi, ⟨-6270000, 6270000, 0, 6270000⟩⟩
+
+          theorem high_region_contains {lo hi : ℤ} {e u v : ℝ}
+              (q : State e u v) (hv : 0 ≤ v) (hl : (lo:ℝ) ≤ e) (hh : e ≤ (hi:ℝ)) :
+              (highRegion lo hi).mem e u v := by
+            have hu' : |u| ≤ (6270000:ℝ) := by
+              apply le_of_squares (by norm_num)
+              rw [sq_abs]
+              linarith only [q.inner, sq_nonneg v]
+            have hv' : v ≤ (6270000:ℝ) := by
+              apply le_of_squares (by norm_num)
+              linarith only [q.inner, sq_nonneg u]
+            have hu := abs_le.mp hu'
+            refine ⟨hl, hh, ?_⟩
+            simpa [highRegion, Box.In, WeightedCapacity373.InBox] using And.intro hu.1
+              (And.intro hu.2 (And.intro hv hv'))
+
+          theorem nine_boundary_impossible_of_windows
+              (w0 : LowWindow 0 700000)
+              (w1 : LowWindow 700000 1050000)
+              (w2 : (highRegion 1050000 1275000).All Bad)
+              (w3 : (highRegion 1275000 1450000).All Bad)
+              (w4 : (highRegion 1450000 1600000).All Bad)
+              (w5 : (highRegion 1600000 1750000).All Bad)
+              (w6 : (highRegion 1750000 1800000).All Bad)
+              (w7 : (highRegion 1800000 3730000).All Bad)
+              (cx cy : Fin 11 → ℝ) (normed : ∀ i, (cx i)^2+(cy i)^2 ≤ 1)
+              (cover : Covers11 cx cy (373/1000)) :
+              (outerSet cx cy (373/1000)).card ≠ 9 := by
+            intro card9
+            obtain ⟨e,u,v,he,hemax,hv,q,unit⟩ := NineSimilarity373.scaled_nine_setup_unit cx cy normed cover card9
+            by_cases h0 : e ≤ 700000
+            · exact w0 e u v q he h0 unit
+            by_cases h1 : e ≤ 1050000
+            · exact w1 e u v q (le_of_lt (lt_of_not_ge h0)) h1 unit
+            by_cases h2 : e ≤ 1275000
+            · exact w2 e u v (high_region_contains q hv (by norm_num; exact le_of_lt (lt_of_not_ge h1)) (by simpa using h2)) q
+            by_cases h3 : e ≤ 1450000
+            · exact w3 e u v (high_region_contains q hv (by norm_num; exact le_of_lt (lt_of_not_ge h2)) (by simpa using h3)) q
+            by_cases h4 : e ≤ 1600000
+            · exact w4 e u v (high_region_contains q hv (by norm_num; exact le_of_lt (lt_of_not_ge h3)) (by simpa using h4)) q
+            by_cases h5 : e ≤ 1750000
+            · exact w5 e u v (high_region_contains q hv (by norm_num; exact le_of_lt (lt_of_not_ge h4)) (by simpa using h5)) q
+            by_cases h6 : e ≤ 1800000
+            · exact w6 e u v (high_region_contains q hv (by norm_num; exact le_of_lt (lt_of_not_ge h5)) (by simpa using h6)) q
+            exact w7 e u v (high_region_contains q hv (by norm_num; exact le_of_lt (lt_of_not_ge h6)) (by simpa using hemax)) q
+
+          def NoEight : Prop :=
+            ∀ x y : Fin 8 → ℝ, ¬ (∀ px py : ℝ, px^2+py^2 = 1 →
+              ∃ i, (px-x i)^2+(py-y i)^2 ≤ (373/1000:ℝ)^2)
+
+          def ExcludeCount (n : ℕ) : Prop :=
+            ∀ cx cy : Fin 11 → ℝ, (∀ i, (cx i)^2+(cy i)^2 ≤ 1) →
+              Covers11 cx cy (373/1000) → (outerSet cx cy (373/1000)).card ≠ n
+
+          theorem no_cover_le_of_counts (noEight : NoEight) (noNine : ExcludeCount 9)
+              (noTen : ExcludeCount 10) (cx cy : Fin 11 → ℝ) (r : ℝ)
+              (hr : 0 ≤ r) (hmax : r ≤ 373/1000) : ¬ Covers11 cx cy r := by
+            intro cover
+            have hsq : r^2 ≤ (373/1000:ℝ)^2 := pow_le_pow_left₀ hr hmax 2
+            have edge : Covers11 cx cy (373/1000) := by
+              intro px py hp
+              obtain ⟨i, hit⟩ := cover px py hp
+              exact ⟨i, hit.trans hsq⟩
+            obtain ⟨X,Y,normed,cover'⟩ := normalize_cover cx cy (373/1000) edge
+            have hlo := outer_card_ge_nine X Y (373/1000) cover' noEight
+            have hhi := outer_card_le_ten X Y (373/1000) (by norm_num) (by norm_num) cover'
+            have h9 := noNine X Y normed cover'
+            have h10 := noTen X Y normed cover'
+            omega
+
+          #print axioms nine_boundary_impossible_of_windows
+          #print axioms no_cover_le_of_counts
+          end N11Formalization.N11Closure373
+          LEAN
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o N11Closure373.olean N11Closure373.lean' | tee n11closure.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' n11closure.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' n11closure.log)" -eq 2
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v N11Closure373'
       - name: Bridge scaled nine-disk coverage to a Fourier ring contradiction
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' && (contains(github.event.head_commit.message, '[nine-ring-bridge]') || contains(github.event.head_commit.message, '[nine-low-geometry]')) }}
         run: |
