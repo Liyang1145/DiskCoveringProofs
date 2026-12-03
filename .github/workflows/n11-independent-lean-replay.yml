@@ -185,15 +185,49 @@ jobs:
               (hit : Fin 257 → Fin 8 → Prop) [∀ w c, Decidable (hit w c)]
               (hcap : ∀ c, (∑ w, if hit w c then (1 : ℕ) else 0) ≤ 32) :
               ¬ (∀ w, ∃ c, hit w c) := by
-            exact impossible_of_weighted_cap hit (fun _ => 1) 32 hcap (by decide)
+            exact impossible_of_weighted_cap hit (fun _ => 1) 32 hcap (by
+        norm_num [Finset.sum_const, nsmul_eq_mul, Fintype.card_fin])
           
           #print axioms card_le_of_integer_span
           #print axioms eight_disks_fail
+          
+          /-- In the lift window [-31,31], cyclic compatibility implies ordinary distance at most 31. -/
+          theorem cyclic_window_span {i j : ℤ}
+              (hi0 : -31 ≤ i) (hi1 : i ≤ 31) (hj0 : -31 ≤ j) (hj1 : j ≤ 31)
+              (near : min ((j - i) % 257) ((i - j) % 257) ≤ 31) :
+              j - i ≤ 31 := by
+            by_contra! h
+            have p : 0 ≤ j - i := by omega
+            have q : j - i < 257 := by omega
+            have p' : 0 ≤ i - j + 257 := by omega
+            have q' : i - j + 257 < 257 := by omega
+            have e : (j - i) % 257 = j - i := Int.emod_eq_of_lt p q
+            have e' : (i - j) % 257 = i - j + 257 := by
+              calc
+                (i - j) % 257 = (i - j + 257) % 257 := by omega
+                _ = i - j + 257 := Int.emod_eq_of_lt p' q'
+            rw [e, e'] at near
+            have hmin : min (j - i) (i - j + 257) = j - i :=
+              min_eq_left (by omega)
+            rw [hmin] at near
+            omega
+          
+          theorem card_le_of_cyclic_window (s : Finset ℤ)
+              (window : ∀ k ∈ s, -31 ≤ k ∧ k ≤ 31)
+              (near : ∀ i ∈ s, ∀ j ∈ s, min ((j - i) % 257) ((i - j) % 257) ≤ 31) :
+              s.card ≤ 32 := by
+            apply card_le_of_integer_span s 31
+            intro i hi j hj
+            exact cyclic_window_span (window i hi).1 (window i hi).2
+              (window j hj).1 (window j hj).2 (near i hi j hj)
+          
+          #print axioms cyclic_window_span
+          #print axioms card_le_of_cyclic_window
           end N11Formalization.WeightedCapacity373
           LEAN
           lake env lean -j1 -o WeightedCapacity373.olean WeightedCapacity373.lean | tee weighted.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' weighted.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' weighted.log)" -eq 6
+          test "$(grep -c 'depends on axioms' weighted.log)" -eq 8
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v WeightedCapacity373'
 
       - name: Compile 884 modules serially and check the kernel
