@@ -1723,7 +1723,7 @@ jobs:
               (hu : z^2+u^2=1)
               (up : (X-m*z)^2+(Y-m*u)^2 ≤ r^2)
               (down : (X-m*z)^2+(-Y-m*u)^2 ≤ r^2) :
-              m^2+X^2+Y^2-r^2 ≤ 2*m*(X*z-Y*|u|) := by
+              m^2+X^2+Y^2-r^2 ≤ 2*m*(X*z-Y * |u|) := by
             have hu' := congrArg (fun t : ℝ => m^2*t) hu
             by_cases h : 0 ≤ u
             · rw [abs_of_nonneg h]
@@ -2580,6 +2580,118 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninerounding.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninerounding.log)" -eq 3
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRounding373'
+
+      - name: Check exact Fourier bin bounds and core-pair orientation
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineFourierBins373.lean <<'LEAN'
+          import NineFourierAlgebra373
+          namespace N11Formalization.NineFourierBins373
+          open NineFourierAlgebra373
+
+          def widthOK (s r c l h : ℚ) : Bool :=
+            if s*c ≤ l then decide (2*l*s*c ≤ l^2+s^2-r^2)
+            else if h ≤ s*c then decide (2*h*s*c ≤ h^2+s^2-r^2)
+            else decide ((s*c)^2 ≤ s^2-r^2)
+
+          theorem widthOK_sound (s r c l h : ℚ) (m C : ℝ)
+              (hm : 0 ≤ m) (hs : (0:ℝ) ≤ (s:ℝ))
+              (hl : (l:ℝ) ≤ m) (hh : m ≤ (h:ℝ))
+              (hC : C ≤ (c:ℝ)) (ok : widthOK s r c l h = true) :
+              2*m*(s:ℝ)*C ≤ m^2+(s:ℝ)^2-(r:ℝ)^2 := by
+            have hb : 2*m*(s:ℝ)*(c:ℝ) ≤ m^2+(s:ℝ)^2-(r:ℝ)^2 := by
+              apply ring_width_quadratic _ _ _ _ _ _ hl hh
+              · intro ht
+                have hq : s*c ≤ l := by exact_mod_cast ht
+                unfold widthOK at ok
+                rw [if_pos hq] at ok
+                have hc : (2*l*s*c:ℚ) ≤ l^2+s^2-r^2 := of_decide_eq_true ok
+                exact_mod_cast hc
+              · intro ht
+                by_cases hy : s*c ≤ l
+                · have hle : (s:ℝ)*(c:ℝ) ≤ (l:ℝ) := by exact_mod_cast hy
+                  have heq : (h:ℝ) = (l:ℝ) := le_antisymm (ht.trans hle) (hl.trans hh)
+                  unfold widthOK at ok
+                  rw [if_pos hy] at ok
+                  have hc : (2*l*s*c:ℚ) ≤ l^2+s^2-r^2 := of_decide_eq_true ok
+                  rw [heq]
+                  exact_mod_cast hc
+                · have hq : h ≤ s*c := by exact_mod_cast ht
+                  unfold widthOK at ok
+                  rw [if_neg hy, if_pos hq] at ok
+                  have hc : (2*h*s*c:ℚ) ≤ h^2+s^2-r^2 := of_decide_eq_true ok
+                  exact_mod_cast hc
+              · intro h₁ h₂
+                have hq₁ : l < s*c := by exact_mod_cast h₁
+                have hq₂ : s*c < h := by exact_mod_cast h₂
+                unfold widthOK at ok
+                rw [if_neg (not_le_of_gt hq₁), if_neg (not_le_of_gt hq₂)] at ok
+                have hc : (s*c:ℚ)^2 ≤ s^2-r^2 := of_decide_eq_true ok
+                exact_mod_cast hc
+            exact (mul_le_mul_of_nonneg_left hC
+              (mul_nonneg (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hm) hs)).trans hb
+
+          def qQ (A B C z : ℚ) := A+B*z+C*(2*z^2-1)
+
+          def quadOK (A B C G l h : ℚ) : Bool :=
+            decide (qQ A B C l ≤ G ∧ qQ A B C h ≤ G ∧
+              (C < 0 → 0 < B+4*C*l → B+4*C*h < 0 → B^2 ≤ -8*C*(G-A+C)))
+
+          theorem quadOK_sound (A B C G l h : ℚ) (z : ℝ)
+              (hl : (l:ℝ) ≤ z) (hh : z ≤ (h:ℝ)) (ok : quadOK A B C G l h = true) :
+              q (A:ℝ) (B:ℝ) (C:ℝ) z ≤ (G:ℝ) := by
+            unfold quadOK at ok
+            obtain ⟨hp,hq,hv⟩ := of_decide_eq_true ok
+            apply quadratic_cap _ _ _ _ _ _ _ hl hh
+            · unfold qQ at hp
+              unfold q
+              exact_mod_cast hp
+            · unfold qQ at hq
+              unfold q
+              exact_mod_cast hq
+            · intro hc hl' hh'
+              have hc' : C < 0 := by exact_mod_cast hc
+              have hL : 0 < B+4*C*l := by exact_mod_cast hl'
+              have hH : B+4*C*h < 0 := by exact_mod_cast hh'
+              exact_mod_cast hv hc' hL hH
+
+          theorem chord_lower (a z u b : ℝ) (haz : a ≤ z) (hz : z ≤ 1)
+              (ha : a < 1) (hb : 0 ≤ b) (hh : b^2 ≤ 1-a^2) (hu : z^2+u^2 = 1) :
+              (1-z)*b ≤ (1-a) * |u| := by
+            have hp := mul_nonneg (mul_nonneg (sub_nonneg.mpr ha.le) (sub_nonneg.mpr hz)) (sub_nonneg.mpr haz)
+            have hq := mul_nonneg (sq_nonneg (1-z)) (sub_nonneg.mpr hh)
+            have he := congrArg (fun x : ℝ => (1-a)^2*x) hu
+            have hs : ((1-z)*b)^2 ≤ ((1-a) * |u|)^2 := by
+              simp only [mul_pow, sq_abs]
+              nlinarith only [hp,hq,he]
+            by_contra! hn
+            have hn₀ := mul_nonneg (sub_nonneg.mpr ha.le) (abs_nonneg u)
+            have ht := mul_pos (sub_pos.mpr hn) (show 0 < (1-z)*b+(1-a) * |u| by linarith only [hn,hn₀])
+            nlinarith only [hs,ht]
+
+          theorem orientation_cap (a z u b X Y K : ℝ)
+              (hz : z ≤ 1) (ha : a < 1) (hb : 0 ≤ b) (hh : b^2 ≤ 1-a^2) (hu : z^2+u^2 = 1)
+              (hY : 0 ≤ Y) (one : X < K) (endpt : X*a-Y*b < K)
+              (need : K ≤ X*z-Y * |u|) : z ≤ a := by
+            by_contra! hza
+            have hc := chord_lower a z u b hza.le hz ha hb hh hu
+            have hp := mul_nonneg hY (sub_nonneg.mpr hc)
+            have h₁ := mul_pos (sub_pos.mpr hza) (sub_pos.mpr one)
+            have h₂ := mul_nonneg (sub_nonneg.mpr hz) (sub_nonneg.mpr endpt.le)
+            have h₃ := mul_nonneg (sub_nonneg.mpr ha.le) (sub_nonneg.mpr need)
+            nlinarith only [hp,h₁,h₂,h₃]
+
+          #print axioms widthOK_sound
+          #print axioms quadOK_sound
+          #print axioms orientation_cap
+          end N11Formalization.NineFourierBins373
+          LEAN
+          timeout 140s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineFourierBins373.olean NineFourierBins373.lean' | tee ninebins.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninebins.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninebins.log)" -eq 3
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierBins373'
 
       - name: Check one frozen two-inner-disk weight certificate
         if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
