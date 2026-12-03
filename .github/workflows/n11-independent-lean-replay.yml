@@ -1841,6 +1841,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: ten-window-*-kernel-modules
+          # All three interval artifacts passed independent kernel replay in this frozen run.
           run-id: 47075519576
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/checked-ten
