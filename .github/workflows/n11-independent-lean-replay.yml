@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 6 || 3 }}
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -4415,13 +4415,15 @@ jobs:
               weighted=sorted((k for k in range(len(sections)) if cost(k)>0),key=lambda k:(cost(k),k))
               assert len(weighted)>=3
               ids=range(len(sections))
-              lanes=[[] for _ in range(6)]
-              loads=[0]*6
+              labels=tuple("high-"+c for c in "abcdefghijkl")
+              lanes=[[] for _ in labels]
+              loads=[0]*len(labels)
               for k in sorted(ids,key=lambda k:(-cost(k),k)):
-                  lane=min(range(6),key=lambda i:(loads[i],i))
+                  lane=min(range(len(labels)),key=lambda i:(loads[i],i))
                   lanes[lane].append(k)
                   loads[lane]+=cost(k)+20000
-              lane=("high-a","high-b","high-c","high-d","high-e","high-f").index(os.environ["TEN_WINDOW"])
+              assert sorted(k for batch in lanes for k in batch)==list(ids)
+              lane=labels.index(os.environ["TEN_WINDOW"])
               selected=sorted(lanes[lane]) if mode=="high-full" else [weighted[[len(weighted)//2,3*len(weighted)//4,-1][lane]]]
               names=[f"NineChartW{w}Part{k:03}" for k in ids]
               refs={tuple(b):f"N11Formalization.{names[k]}.complete" for k,b in enumerate(sections)}
