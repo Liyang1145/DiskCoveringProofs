@@ -917,6 +917,77 @@ jobs:
           test "$(grep -c 'depends on axioms' tenboxes.log)" -eq 2
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenBoxes373'
 
+
+      - name: Check actual frozen ten-disk weight leaves
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          curl -fLsS --retry 3 --max-time 120 \
+            "https://raw.githubusercontent.com/Liyang1145/DiskCoveringProofs/$SOURCE_COMMIT/assets/replay/n11-independent-20261203/n11-joint-unrestricted-373-exact-verified-parts.tar.gz" \
+            -o ten-archive.tar.gz
+          echo '7c9e148fcb41c1d48b417c14b0fb8925771bb45b17ec1fa65ed58d800fece185  ten-archive.tar.gz' | sha256sum -c -
+          tar -xOf ten-archive.tar.gz ten/0-297500.json > ten-pilot.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          j=json.loads(Path("ten-pilot.json").read_text())
+          a=j["case"]; ps=a["P"]; R=a["R"]; S=a["S"]; cap=j["stats"]["worst_cap"]
+          assert (len(ps),S,R,cap)==(379,10000000,3730000,101322229)
+          def tree(items, lo, hi):
+              if hi-lo==1:
+                  x,y,v=items[lo]
+                  assert all(type(t) is int for t in (x,y,v)) and v>0
+                  return f"({x},{y},{v})"
+              m=(lo+hi)//2
+              return f"(if i < {m} then {tree(items,lo,m)} else {tree(items,m,hi)})"
+          def walk(box, codes):
+              z=next(codes)
+              if z=="l":
+                  yield box
+              elif z=="s":
+                  x,u,y,v=box
+                  mx,my=(x+u)//2,(y+v)//2
+                  for b in ((x,mx,y,my),(x,mx,my,v),(mx,u,y,my),(mx,u,my,v)):
+                      yield from walk(b,codes)
+              else:
+                  assert z=="o"
+          def mass(q):
+              l,u,b,t=q
+              return sum(w for x,y,w in ps if max(0,l-x,x-u)**2+max(0,b-y,y-t)**2<=R**2)
+          boxes=list(walk((-S-R,S+R,-S-R,S+R),iter(j["tree"])))
+          assert len(boxes)==11334 and max(map(mass,boxes))==cap
+          choices=list(dict.fromkeys([boxes[0],boxes[len(boxes)//2],boxes[-1],max(boxes,key=mass)]))
+          src=r"""
+          import TenBoxes373
+          namespace N11Formalization.TenFrozenPilot
+          open N11Formalization.TenBoxes373 N11Formalization.WeightedCapacity373
+          set_option maxRecDepth 16384
+          set_option maxHeartbeats 12000000
+          def pt (i : ℕ) : ℤ × ℤ × ℕ := @TREE@
+          def px (i : Fin 379) := (pt i.val).1
+          def py (i : Fin 379) := (pt i.val).2.1
+          def wt (i : Fin 379) := (pt i.val).2.2
+          def cm (a b c d : ℤ) : ℕ :=
+            ∑ j : Fin 379, if (gapI a b (px j))^2+(gapI c d (py j))^2 ≤ 3730000^2 then wt j else 0
+          """.replace("@TREE@",tree(ps,0,len(ps)))
+          for i,(a,b,c,d) in enumerate(choices):
+              args = " ".join(f"({x})" for x in (a,b,c,d))
+              src+=f"theorem cell{i}_exact : cm {args} = {mass((a,b,c,d))} := by decide\n"
+              src+=f"""theorem cell{i}_sound (x y : ℝ) (h : InBox ({a}) ({b}) ({c}) ({d}) x y) :
+              (∑ p : Fin 379, if (x-px p)^2+(y-py p)^2 ≤ (3730000 : ℝ)^2 then wt p else 0) ≤ {cap} := by
+            have hmass : cm {args} ≤ {cap} := by rw [cell{i}_exact]; decide
+            exact (integer_box_hit_mass_le wt px py h).trans hmass
+          #print axioms cell{i}_sound
+          """
+          src+="end N11Formalization.TenFrozenPilot\n"
+          assert len(choices)==4 and "@TREE@" not in src
+          Path("TenFrozenPilot.lean").write_text(src)
+          PY
+          timeout 180s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenFrozenPilot.olean TenFrozenPilot.lean' | tee tenpilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tenpilot.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' tenpilot.log)" -eq 4
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenFrozenPilot'
+
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
         run: |
