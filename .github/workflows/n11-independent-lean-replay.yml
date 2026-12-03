@@ -4103,13 +4103,13 @@ jobs:
         with:
           pattern: nine-chart-high-high-?
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || contains(github.event.head_commit.message, '[nine-w5]') && 47174468802 || 0 }}
+          run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || contains(github.event.head_commit.message, '[nine-w5]') && 47174468802 || contains(github.event.head_commit.message, '[nine-w4]') && 47182978059 || contains(github.event.head_commit.message, '[nine-w2]') && 47186007056 || 0 }}
           github-token: ${{ github.token }}
 
       - name: Join and independently replay the full high-window theorem
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
         env:
-          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || '0' }}
+          CHART_JOIN_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w7]') && '7' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w2]') && '2' || '0' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
