@@ -4781,6 +4781,40 @@ jobs:
           test "$(grep -c 'depends on axioms' tenjoin.log)" -eq 1
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenComplete373'
 
+      - name: Independently compose the concrete eight- and ten-boundary reductions
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-cover-base]') }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > N11CoverBase373.lean <<'LEAN'
+          import N11Closure373
+          import PerimeterEight
+          import TenComplete373
+
+          namespace N11Formalization.N11CoverBase373
+          open RadialReduction373 N11Closure373
+
+          theorem noEight : NoEight := by
+            intro x y
+            exact PerimeterBlocks.eight_disks_cannot_cover_unit_boundary x y
+              (373/1000) (by norm_num) (by norm_num)
+
+          theorem noTen : ExcludeCount 10 :=
+            TenComplete373.ten_boundary_impossible_of_normalized
+
+          theorem no_cover_le_of_nine (noNine : ExcludeCount 9)
+              (cx cy : Fin 11 → ℝ) (r : ℝ) (hr : 0 ≤ r) (hmax : r ≤ 373/1000) :
+              ¬ Covers11 cx cy r :=
+            no_cover_le_of_counts noEight noNine noTen cx cy r hr hmax
+
+          #print axioms no_cover_le_of_nine
+          end N11Formalization.N11CoverBase373
+          LEAN
+          timeout 600s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o N11CoverBase373.olean N11CoverBase373.lean' | tee n11coverbase.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' n11coverbase.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' n11coverbase.log)" -eq 1
+          timeout 600s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v N11CoverBase373'
+
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
         run: |
