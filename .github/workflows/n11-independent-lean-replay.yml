@@ -725,6 +725,133 @@ jobs:
             rw [hl]
             exact hj
 
+
+          noncomputable def rho (x y : ℝ) := Real.sqrt (x^2+y^2)
+
+          theorem rho_nonneg (x y : ℝ) : 0 ≤ rho x y := Real.sqrt_nonneg _
+          theorem rho_sq (x y : ℝ) : rho x y ^ 2 = x^2+y^2 := Real.sq_sqrt (by positivity)
+
+          theorem reverse_triangle_sq (x y X Y : ℝ) :
+              (rho x y - rho X Y)^2 ≤ (x-X)^2 + (y-Y)^2 := by
+            have hd : x*X+y*Y ≤ rho x y * rho X Y := by
+              have hdet := sq_nonneg (x*Y-y*X)
+              have hpoly : (rho x y * rho X Y)^2 =
+                  (x^2+y^2)*(X^2+Y^2) := by rw [mul_pow, rho_sq, rho_sq]
+              have hdSq : (x*X+y*Y)^2 ≤ (rho x y * rho X Y)^2 := by
+                nlinarith only [hdet, hpoly]
+              by_contra! hlt
+              have hn := mul_nonneg (rho_nonneg x y) (rho_nonneg X Y)
+              have hpos := mul_pos (sub_pos.mpr hlt)
+                (show 0 < x*X+y*Y+rho x y*rho X Y by linarith only [hlt, hn])
+              nlinarith only [hpos, hdSq]
+            nlinarith only [hd, rho_sq x y, rho_sq X Y]
+
+          theorem touch_inner_bound (cx cy : Fin 11 → ℝ) (r : ℝ) (hr : 0 ≤ r)
+              (i : Fin 11) (touch : Touch cx cy r i) :
+              1-r ≤ rho (cx i) (cy i) := by
+            obtain ⟨x, y, hxy, hit⟩ := touch
+            have hx : rho x y = 1 := by
+              unfold rho
+              rw [hxy, Real.sqrt_one]
+            have ht := reverse_triangle_sq x y (cx i) (cy i)
+            rw [hx] at ht
+            by_contra! h
+            have hpos := mul_pos
+              (show 0 < 1-rho (cx i) (cy i)-r by linarith only [h])
+              (show 0 < 1-rho (cx i) (cy i)+r by linarith only [h, hr])
+            nlinarith only [hit, ht, hpos]
+
+          theorem unique_hub_hits_inner (cx cy : Fin 11 → ℝ) (r : ℝ)
+              (hr : 0 ≤ r) (hr' : r ≤ 19/50) (cover : Covers11 cx cy r)
+              (outer : (outerSet cx cy r).card = 10) :
+              ∃ i, (cx i)^2 + (cy i)^2 ≤ r^2 ∧
+                ∀ x y : ℝ, rho x y < 1-2*r →
+                  (x-cx i)^2 + (y-cy i)^2 ≤ r^2 := by
+            classical
+            obtain ⟨i, h0⟩ := cover 0 0 (by norm_num)
+            have h0' : (cx i)^2 + (cy i)^2 ≤ r^2 := by simpa only [zero_sub, neg_sq] using h0
+            have hnot : i ∉ outerSet cx cy r := by
+              intro hm
+              have hc := touch_inner_bound cx cy r hr i ((mem_outerSet cx cy r i).mp hm)
+              have hrho : r < rho (cx i) (cy i) := by linarith only [hc, hr']
+              have hpos := mul_pos (sub_pos.mpr hrho)
+                (show 0 < rho (cx i) (cy i)+r by linarith only [hrho, hr])
+              nlinarith only [hpos, h0', rho_sq (cx i) (cy i)]
+            have hs : outerSet cx cy r ⊆ Finset.univ.erase i := by
+              intro j hj
+              exact Finset.mem_erase.mpr ⟨fun h => hnot (h ▸ hj), Finset.mem_univ j⟩
+            have hc : (Finset.univ.erase i).card = 10 := by
+              rw [Finset.card_erase_of_mem (Finset.mem_univ i)]
+              decide
+            have he := Finset.eq_of_subset_of_card_le hs (show (Finset.univ.erase i).card ≤
+              (outerSet cx cy r).card by rw [outer, hc])
+            refine ⟨i, h0', ?_⟩
+            intro x y hp
+            have hxy : x^2+y^2 ≤ 1 := by
+              have z := rho_nonneg x y
+              have lt1 : rho x y < 1 := by linarith only [hr, hp]
+              have t := mul_pos (sub_pos.mpr lt1) (show 0 < 1+rho x y by linarith only [z])
+              nlinarith only [t, rho_sq x y]
+            obtain ⟨j, hj⟩ := cover x y hxy
+            by_cases hji : j = i
+            · simpa only [hji] using hj
+            · have hjm : j ∈ outerSet cx cy r := by
+                rw [he]
+                exact Finset.mem_erase.mpr ⟨hji, Finset.mem_univ j⟩
+              have hl := touch_inner_bound cx cy r hr j ((mem_outerSet cx cy r j).mp hjm)
+              have ht := reverse_triangle_sq x y (cx j) (cy j)
+              have hdiff : r < rho (cx j) (cy j)-rho x y := by linarith only [hl, hp]
+              have hpos := mul_pos (sub_pos.mpr hdiff)
+                (show 0 < rho (cx j) (cy j)-rho x y+r by linarith only [hdiff, hr])
+              nlinarith only [ht, hpos, hj]
+
+          theorem polar_center (x y : ℝ) :
+              ∃ ux uy : ℝ, ux^2+uy^2=1 ∧ x=rho x y*ux ∧ y=rho x y*uy := by
+            by_cases hz : rho x y = 0
+            · have hsq := rho_sq x y
+              rw [hz] at hsq
+              have hx : x = 0 := by nlinarith only [hsq, sq_nonneg y]
+              have hy : y = 0 := by nlinarith only [hsq, sq_nonneg x]
+              exact ⟨1, 0, by norm_num, by simp [hx, hz], by simp [hy, hz]⟩
+            · refine ⟨x/rho x y, y/rho x y, ?_, ?_, ?_⟩
+              · rw [div_pow, div_pow, ←add_div, ←rho_sq, div_self (pow_ne_zero 2 hz)]
+              · field_simp [hz]
+              · field_simp [hz]
+
+          theorem ten_outer_actual_hub_offset (cx cy : Fin 11 → ℝ) (r : ℝ)
+              (hr : 0 ≤ r) (hr' : r ≤ 19/50) (cover : Covers11 cx cy r)
+              (outer : (outerSet cx cy r).card = 10) :
+              ∃ i, rho (cx i) (cy i) ≤ 3*r-1 := by
+            obtain ⟨i, h0, hub⟩ := unique_hub_hits_inner cx cy r hr hr' cover outer
+            let e := rho (cx i) (cy i)
+            have he : e ≤ r := by
+              by_contra! h
+              have hpos := mul_pos (sub_pos.mpr h) (show 0 < e+r by linarith only [h, hr])
+              nlinarith only [hpos, h0, show e^2 = _ from rho_sq (cx i) (cy i)]
+            obtain ⟨ux, uy, hu, hx, hy⟩ := polar_center (cx i) (cy i)
+            refine ⟨i, ten_outer_hub_offset r e hr he ?_⟩
+            intro t ht htl
+            have hrad : rho (-t*ux) (-t*uy) = t := by
+              have hpoly : (-t*ux)^2+(-t*uy)^2 = t^2 := by
+                calc
+                  _ = t^2*(ux^2+uy^2) := by ring
+                  _ = _ := by rw [hu, mul_one]
+              unfold rho
+              rw [hpoly, Real.sqrt_sq ht]
+            have hmiss := hub (-t*ux) (-t*uy) (by rw [hrad]; exact htl)
+            have heq : (-t*ux-cx i)^2+(-t*uy-cy i)^2 = (-t-e)^2 := by
+              calc
+                _ = (-t-e)^2*(ux^2+uy^2) := by
+                  rw [hx, hy]
+                  change (-t*ux-e*ux)^2+(-t*uy-e*uy)^2 = _
+                  ring
+                _ = _ := by rw [hu, mul_one]
+            rwa [heq] at hmiss
+
+          #print axioms touch_inner_bound
+          #print axioms unique_hub_hits_inner
+          #print axioms ten_outer_actual_hub_offset
+
           #print axioms normalize_cover
           #print axioms outer_card_le_ten
           #print axioms outer_card_ge_nine
@@ -737,7 +864,7 @@ jobs:
           LEAN
           timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o RadialReduction373.olean RadialReduction373.lean' | tee radial.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' radial.log; then exit 1; fi
-          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' radial.log)" -eq 7
+          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' radial.log)" -eq 10
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v RadialReduction373'
 
       - name: Compile 884 modules serially and check the kernel
