@@ -908,13 +908,79 @@ jobs:
               simp only [if_pos hit, if_pos keep, le_refl]
             · simp only [if_neg hit, Nat.zero_le]
 
+
+          structure Box where
+            xl : ℤ
+            xh : ℤ
+            yl : ℤ
+            yh : ℤ
+
+          def Box.In (b : Box) (x y : ℝ) : Prop :=
+            InBox (b.xl : ℝ) (b.xh : ℝ) (b.yl : ℝ) (b.yh : ℝ) x y
+
+          def axisFar (l u : ℤ) : ℤ := max (-l) u
+
+          theorem axis_sq_le_far {l u : ℤ} {x : ℝ}
+              (hl : (l : ℝ) ≤ x) (hu : x ≤ (u : ℝ)) :
+              x^2 ≤ (axisFar l u : ℝ)^2 := by
+            have hcast : (axisFar l u : ℝ) = max (-(l : ℝ)) (u : ℝ) := by
+              unfold axisFar
+              push_cast
+              <;> rfl
+            rw [hcast]
+            have hle : |x| ≤ max (-(l : ℝ)) (u : ℝ) := by
+              rw [abs_le]
+              constructor
+              · have hm : -(l : ℝ) ≤ max (-(l : ℝ)) (u : ℝ) := le_max_left _ _
+                linarith only [hl, hm]
+              · exact hu.trans (le_max_right _ _)
+            simpa only [sq_abs] using pow_le_pow_left₀ (abs_nonneg x) hle 2
+
+          def Box.RadialEmpty (b : Box) (L U : ℤ) : Prop :=
+            (axisFar b.xl b.xh)^2+(axisFar b.yl b.yh)^2 < L^2 ∨
+              U^2 < (gapI b.xl b.xh 0)^2+(gapI b.yl b.yh 0)^2
+
+          theorem radial_empty_elim {b : Box} {L U : ℤ} {x y : ℝ}
+              (hm : b.In x y) (he : b.RadialEmpty L U)
+              (hl : (L : ℝ)^2 ≤ x^2+y^2) (hu : x^2+y^2 ≤ (U : ℝ)^2) :
+              False := by
+            rcases he with h | h
+            · have hj : (axisFar b.xl b.xh : ℝ)^2+(axisFar b.yl b.yh : ℝ)^2 <
+                  (L : ℝ)^2 := by exact_mod_cast h
+              have hx := axis_sq_le_far hm.1 hm.2.1
+              have hy := axis_sq_le_far hm.2.2.1 hm.2.2.2
+              linarith only [hj, hx, hy, hl]
+            · have hh := integer_gap_cannot_hit (X := 0) (Y := 0) hm h
+              simp only [Int.cast_zero, sub_zero] at hh
+              exact (not_lt_of_ge hu) hh
+
+          def Box.Child00 (b : Box) (xm ym : ℤ) : Box := ⟨b.xl,xm,b.yl,ym⟩
+          def Box.Child01 (b : Box) (xm ym : ℤ) : Box := ⟨b.xl,xm,ym,b.yh⟩
+          def Box.Child10 (b : Box) (xm ym : ℤ) : Box := ⟨xm,b.xh,b.yl,ym⟩
+          def Box.Child11 (b : Box) (xm ym : ℤ) : Box := ⟨xm,b.xh,ym,b.yh⟩
+
+          def Box.Sound (b : Box) (L U : ℤ) (P : ℝ → ℝ → Prop) : Prop :=
+            ∀ x y : ℝ, b.In x y → (L : ℝ)^2 ≤ x^2+y^2 → x^2+y^2 ≤ (U : ℝ)^2 → P x y
+
+          theorem split_sound (b : Box) (xm ym L U : ℤ) (P : ℝ → ℝ → Prop)
+              (h00 : (b.Child00 xm ym).Sound L U P) (h01 : (b.Child01 xm ym).Sound L U P)
+              (h10 : (b.Child10 xm ym).Sound L U P) (h11 : (b.Child11 xm ym).Sound L U P) :
+              b.Sound L U P := by
+            intro x y hx hl hu
+            exact split_four_sound hx
+              (fun hh => h00 x y hh hl hu) (fun hh => h01 x y hh hl hu)
+              (fun hh => h10 x y hh hl hu) (fun hh => h11 x y hh hl hu)
+
+          #print axioms radial_empty_elim
+          #print axioms split_sound
+
           #print axioms integer_gap_cannot_hit
           #print axioms integer_box_hit_mass_le
           end N11Formalization.TenBoxes373
           LEAN
           timeout 100s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o TenBoxes373.olean TenBoxes373.lean' | tee tenboxes.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' tenboxes.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' tenboxes.log)" -eq 2
+          test "$(grep -c 'depends on axioms' tenboxes.log)" -eq 4
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v TenBoxes373'
 
 
@@ -973,9 +1039,9 @@ jobs:
           for i,(a,b,c,d) in enumerate(choices):
               args = " ".join(f"({x})" for x in (a,b,c,d))
               src+=f"theorem cell{i}_exact : cm {args} = {mass((a,b,c,d))} := by decide\n"
-              src+=f"""theorem cell{i}_sound (x y : ℝ) (h : InBox ({a}) ({b}) ({c}) ({d}) x y) :
+              src+=f"""theorem cell{i}_sound (x y : ℝ) (h : InBox (({a}:ℤ):ℝ) (({b}:ℤ):ℝ) (({c}:ℤ):ℝ) (({d}:ℤ):ℝ) x y) :
               (∑ p : Fin 379, if (x-px p)^2+(y-py p)^2 ≤ (3730000 : ℝ)^2 then wt p else 0) ≤ {cap} := by
-            have hmass : cm {args} ≤ {cap} := by rw [cell{i}_exact]; decide
+            have hmass : cm {args} ≤ {cap} := by rw [cell{i}_exact] <;> decide
             exact (integer_box_hit_mass_le wt px py h).trans hmass
           #print axioms cell{i}_sound
           """
