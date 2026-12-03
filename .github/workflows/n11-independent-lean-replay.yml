@@ -236,7 +236,7 @@ jobs:
           test "$(grep -c 'depends on axioms' weighted.log)" -eq 8
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v WeightedCapacity373'
 
-      - name: Kernel-check first shard of real perimeter data
+      - name: Kernel-check full witness table and first four distance rows
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/n11/project"
@@ -255,29 +255,39 @@ jobs:
               x, y, d = points[i]
               assert all(type(t) is int for t in (x, y, d))
               return f"({x}, {y}, {d})"
-          rows = [
+          prelude = [
               "import Mathlib",
-              "namespace N11Formalization.PerimeterShard0",
               "def Unit (p : ℤ × ℤ × ℤ) : Prop := 0 < p.2.2 ∧ p.1^2 + p.2.1^2 = p.2.2^2",
               "def Separated (p q : ℤ × ℤ × ℤ) : Prop :=",
               "  (2 * 3800000 * p.2.2 * q.2.2)^2 <",
               "  ((p.1 * q.2.2 - q.1 * p.2.2)^2 + (p.2.1 * q.2.2 - q.2.1 * p.2.2)^2) * 10000000^2",
           ]
-          facts = []
-          for j in (0, *range(32, 48)):
-              facts.append((f"unit_{j}", f"Unit {point(j)}", "Unit"))
-          for j in range(32, 48):
-              facts.append((f"sep_0_{j}", f"Separated {point(0)} {point(j)}", "Separated"))
-          for name, proposition, unfold in facts:
-              rows.extend((f"theorem {name} : {proposition} := by norm_num [{unfold}]", f"#print axioms {name}"))
-          rows.append("end N11Formalization.PerimeterShard0")
-          Path("PerimeterShard0.lean").write_text("\n".join(rows) + "\n")
+          def write_module(module, facts):
+              ns = f"N11Formalization.{module}"
+              rows = [prelude[0], f"namespace {ns}", *prelude[1:]]
+              for name, proposition, unfold in facts:
+                  rows.extend((f"theorem {name} : {proposition} := by norm_num [{unfold}]", f"#print axioms {name}"))
+              rows.append(f"end {ns}")
+              Path(module + ".lean").write_text("\n".join(rows) + "\n")
+              return module, len(facts)
+          manifest = [write_module("PerimeterUnitTable", [
+              (f"unit_{j}", f"Unit {point(j)}", "Unit") for j in range(257)])]
+          for i in range(4):
+              facts = [(f"sep_{i}_{j}", f"Separated {point(i)} {point(j)}", "Separated")
+                       for j in range(i + 1, 257) if min(j-i, 257-(j-i)) > 31]
+              assert len(facts) == 194
+              manifest.append(write_module(f"PerimeterDistanceRow{i}", facts))
+          assert sum(n for _, n in manifest) == 257 + 776
+          Path("perimeter-modules").write_text("".join(f"{mod} {n}\n" for mod, n in manifest))
           PY
-          timeout 100s lake env lean -j1 -o PerimeterShard0.olean PerimeterShard0.lean | tee shard.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' shard.log; then exit 1; fi
-          test "$(grep -c -E 'depends on axioms|does not depend on any axioms' shard.log)" -eq 33
-          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v PerimeterShard0'
-          echo 'Perimeter data shard passed: 17 unit witnesses and 16 integer separations; not full perimeter.' >> "$GITHUB_STEP_SUMMARY"
+          while read -r module count; do
+            timeout 100s lake env lean -j1 -o "$module.olean" "$module.lean" > "$module.log" || { tail -60 "$module.log"; exit 1; }
+            if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$module.log"; then exit 1; fi
+            test "$(grep -c -E 'depends on axioms|does not depend on any axioms' "$module.log")" -eq "$count"
+            lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$module"
+            echo "$module: $count statements kernel-checked." | tee -a "$GITHUB_STEP_SUMMARY"
+          done < perimeter-modules
+          echo '257 unit witnesses and 776 integer separations verified; remaining rows and geometric bridge not yet checked.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compile 884 modules serially and check the kernel
         if: env.PORT_ONLY != 'true'
