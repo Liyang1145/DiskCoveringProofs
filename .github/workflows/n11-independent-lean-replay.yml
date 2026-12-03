@@ -1989,6 +1989,7 @@ jobs:
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRingIntegral373'
 
       - name: Connect the Fourier mass constraint to Euclidean coverage
+        id: ninegeometry
         if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
         run: |
           set -euo pipefail
@@ -2064,100 +2065,6 @@ jobs:
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninegeom.log; then exit 1; fi
           test "$(grep -c 'depends on axioms' ninegeom.log)" -eq 2
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineFourierGeometry373'
-
-      - name: Prove the Fourier coefficient rounding budget
-        if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/n11/project"
-          cat > NineRounding373.lean <<'LEAN'
-          import NineFourierGeometry373
-          namespace N11Formalization.NineRounding373
-          open NineFourierGeometry373
-
-          theorem abs_mul_error (u v u' v' ε : ℝ) (hu : |u| ≤ 1) (hv' : |v'| ≤ 1)
-              (he0 : 0 ≤ ε) (hu' : |u-u'| ≤ ε) (hv : |v-v'| ≤ ε) :
-              |u*v-u'*v'| ≤ 2*ε := by
-            have h1 : |u*(v-v')| ≤ ε := by
-              rw [abs_mul]
-              simpa only [one_mul] using
-                mul_le_mul hu hv (abs_nonneg _) (show 0 ≤ (1:ℝ) by norm_num)
-            have h2 : |(u-u')*v'| ≤ ε := by
-              rw [abs_mul]
-              simpa only [mul_one] using mul_le_mul hu' hv' (abs_nonneg _) he0
-            have h := abs_add_le (u*(v-v')) ((u-u')*v')
-            rw [show u*(v-v')+(u-u')*v'=u*v-u'*v' by ring] at h
-            linarith only [h,h1,h2]
-
-          theorem abs_second_harmonic (z : ℝ) (hz : |z| ≤ 1) : |2*z^2-1| ≤ 1 := by
-            have hh := abs_le.mp hz
-            have hp := mul_nonneg (sub_nonneg.mpr hh.2) (show 0 ≤ 1+z by linarith only [hh.1])
-            exact abs_le.mpr ⟨by nlinarith only [sq_nonneg z], by nlinarith only [hp]⟩
-
-          theorem rounded_arc_upper (A B C d δ angleUp sp cp sc ε : ℝ)
-              (hA : 0 ≤ A) (he0 : 0 ≤ ε) (hδ : δ ≤ angleUp)
-              (hs : |Real.sin δ-sp| ≤ ε) (hc : |Real.cos δ-cp| ≤ ε)
-              (hcp : |cp| ≤ 1) (hfloor : |sp*cp-sc| ≤ ε) :
-              arcContribution A B C d δ ≤
-              A*angleUp+(|B|+4*|C|)*ε + (B*sp)*Real.cos d +
-                (C*sc)*(2*(Real.cos d)^2-1) := by
-            let z := Real.cos d
-            let w := 2*z^2-1
-            have hz : |z| ≤ 1 := Real.abs_cos_le_one d
-            have hw : |w| ≤ 1 := abs_second_harmonic z hz
-            have hsc : |Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
-              have hm := abs_mul_error (Real.sin δ) (Real.cos δ) sp cp ε
-                (Real.abs_sin_le_one δ) hcp he0 hs hc
-              have ht := abs_add_le (Real.sin δ*Real.cos δ-sp*cp) (sp*cp-sc)
-              rw [show Real.sin δ*Real.cos δ-sp*cp+(sp*cp-sc)=Real.sin δ*Real.cos δ-sc by ring] at ht
-              linarith only [hm, ht, hfloor]
-            have hb : B*z*(Real.sin δ-sp) ≤ |B| * ε := by
-              refine (le_abs_self _).trans ?_
-              rw [abs_mul, abs_mul]
-              have ht : |z|*|Real.sin δ-sp| ≤ ε := by
-                simpa only [one_mul] using mul_le_mul hz hs (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
-              rw [mul_assoc]
-              exact mul_le_mul_of_nonneg_left ht (abs_nonneg B)
-            have hc' : C*w*(Real.sin δ*Real.cos δ-sc) ≤ |C| * (3*ε) := by
-              refine (le_abs_self _).trans ?_
-              rw [abs_mul, abs_mul]
-              have ht : |w|*|Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
-                simpa only [one_mul] using mul_le_mul hw hsc (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
-              rw [mul_assoc]
-              exact mul_le_mul_of_nonneg_left ht (abs_nonneg C)
-            have ha := mul_le_mul_of_nonneg_left hδ hA
-            have he := mul_nonneg (abs_nonneg C) he0
-            unfold arcContribution
-            dsimp only [z,w] at hb hc'
-            nlinarith only [hb,hc',ha,he]
-
-          theorem upper_cos_from_rounding (δ cp ε : ℝ) (h : |Real.cos δ-cp| ≤ ε) :
-              Real.cos δ ≤ min 1 (cp+ε) := by
-            exact le_min (Real.cos_le_one _) (by linarith only [(abs_le.mp h).2])
-
-          theorem sum_rounded_arcs {κ : Type*} [Fintype κ] (A B C δ angleUp sp cp sc : κ → ℝ)
-              (d ε : ℝ) (he0 : 0 ≤ ε) (hA : ∀ k, 0 ≤ A k) (hδ : ∀ k, δ k ≤ angleUp k)
-              (hs : ∀ k, |Real.sin (δ k)-sp k| ≤ ε) (hc : ∀ k, |Real.cos (δ k)-cp k| ≤ ε)
-              (hcp : ∀ k, |cp k| ≤ 1) (hfloor : ∀ k, |sp k*cp k-sc k| ≤ ε) :
-              (∑ k, arcContribution (A k) (B k) (C k) d (δ k)) ≤
-              NineFourierAlgebra373.q
-                (∑ k, A k*angleUp k+(|B k|+4*|C k|)*ε)
-                (∑ k, B k*sp k) (∑ k, C k*sc k) (Real.cos d) := by
-            have h := Finset.sum_le_sum (s := Finset.univ) (fun k _ =>
-              rounded_arc_upper (A k) (B k) (C k) d (δ k) (angleUp k) (sp k) (cp k) (sc k) ε
-                (hA k) he0 (hδ k) (hs k) (hc k) (hcp k) (hfloor k))
-            unfold NineFourierAlgebra373.q
-            simpa only [Finset.sum_add_distrib, Finset.sum_mul] using h
-
-          #print axioms sum_rounded_arcs
-          #print axioms rounded_arc_upper
-          #print axioms upper_cos_from_rounding
-          end N11Formalization.NineRounding373
-          LEAN
-          timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineRounding373.olean NineRounding373.lean' | tee ninerounding.log
-          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninerounding.log; then exit 1; fi
-          test "$(grep -c 'depends on axioms' ninerounding.log)" -eq 3
-          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRounding373'
 
       - name: Kernel-check trigonometric enclosures used by the Fourier certificate
         if: env.TEN_FULL != 'true' && env.TEN_JOIN != 'true'
@@ -2515,6 +2422,196 @@ jobs:
           timeout 190s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineTrigBatchPilot373.olean NineTrigBatchPilot373.lean' | tee ninebatchpilot.log
           if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninebatchpilot.log; then exit 1; fi
           lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineTrigBatchPilot373'
+
+      - name: Prove the Fourier coefficient rounding budget
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineRounding373.lean <<'LEAN'
+          import NineFourierGeometry373
+          namespace N11Formalization.NineRounding373
+          open NineFourierGeometry373
+
+          theorem abs_mul_error (u v u' v' ε : ℝ) (hu : |u| ≤ 1) (hv' : |v'| ≤ 1)
+              (he0 : 0 ≤ ε) (hu' : |u-u'| ≤ ε) (hv : |v-v'| ≤ ε) :
+              |u*v-u'*v'| ≤ 2*ε := by
+            have h1 : |u*(v-v')| ≤ ε := by
+              rw [abs_mul]
+              simpa only [one_mul] using
+                mul_le_mul hu hv (abs_nonneg _) (show 0 ≤ (1:ℝ) by norm_num)
+            have h2 : |(u-u')*v'| ≤ ε := by
+              rw [abs_mul]
+              simpa only [mul_one] using mul_le_mul hu' hv' (abs_nonneg _) he0
+            have h := abs_add_le (u*(v-v')) ((u-u')*v')
+            rw [show u*(v-v')+(u-u')*v'=u*v-u'*v' by ring] at h
+            linarith only [h,h1,h2]
+
+          theorem abs_second_harmonic (z : ℝ) (hz : |z| ≤ 1) : |2*z^2-1| ≤ 1 := by
+            have hh := abs_le.mp hz
+            have hp := mul_nonneg (sub_nonneg.mpr hh.2) (show 0 ≤ 1+z by linarith only [hh.1])
+            exact abs_le.mpr ⟨by nlinarith only [sq_nonneg z], by nlinarith only [hp]⟩
+
+          theorem rounded_arc_upper (A B C d δ angleUp sp cp sc ε : ℝ)
+              (hA : 0 ≤ A) (he0 : 0 ≤ ε) (hδ : δ ≤ angleUp)
+              (hs : |Real.sin δ-sp| ≤ ε) (hc : |Real.cos δ-cp| ≤ ε)
+              (hcp : |cp| ≤ 1) (hfloor : |sp*cp-sc| ≤ ε) :
+              arcContribution A B C d δ ≤
+              A*angleUp+(|B|+4*|C|)*ε + (B*sp)*Real.cos d +
+                (C*sc)*(2*(Real.cos d)^2-1) := by
+            let z := Real.cos d
+            let w := 2*z^2-1
+            have hz : |z| ≤ 1 := Real.abs_cos_le_one d
+            have hw : |w| ≤ 1 := abs_second_harmonic z hz
+            have hsc : |Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
+              have hm := abs_mul_error (Real.sin δ) (Real.cos δ) sp cp ε
+                (Real.abs_sin_le_one δ) hcp he0 hs hc
+              have ht := abs_add_le (Real.sin δ*Real.cos δ-sp*cp) (sp*cp-sc)
+              rw [show Real.sin δ*Real.cos δ-sp*cp+(sp*cp-sc)=Real.sin δ*Real.cos δ-sc by ring] at ht
+              linarith only [hm, ht, hfloor]
+            have hb : B*z*(Real.sin δ-sp) ≤ |B| * ε := by
+              refine (le_abs_self _).trans ?_
+              rw [abs_mul, abs_mul]
+              have ht : |z| * |Real.sin δ-sp| ≤ ε := by
+                simpa only [one_mul] using mul_le_mul hz hs (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
+              rw [mul_assoc]
+              exact mul_le_mul_of_nonneg_left ht (abs_nonneg B)
+            have hc' : C*w*(Real.sin δ*Real.cos δ-sc) ≤ |C| * (3*ε) := by
+              refine (le_abs_self _).trans ?_
+              rw [abs_mul, abs_mul]
+              have ht : |w| * |Real.sin δ*Real.cos δ-sc| ≤ 3*ε := by
+                simpa only [one_mul] using mul_le_mul hw hsc (abs_nonneg _) (by norm_num : (0:ℝ) ≤ 1)
+              rw [mul_assoc]
+              exact mul_le_mul_of_nonneg_left ht (abs_nonneg C)
+            have ha := mul_le_mul_of_nonneg_left hδ hA
+            have he := mul_nonneg (abs_nonneg C) he0
+            unfold arcContribution
+            dsimp only [z,w] at hb hc'
+            nlinarith only [hb,hc',ha,he]
+
+          theorem upper_cos_from_rounding (δ cp ε : ℝ) (h : |Real.cos δ-cp| ≤ ε) :
+              Real.cos δ ≤ min 1 (cp+ε) := by
+            exact le_min (Real.cos_le_one _) (by linarith only [(abs_le.mp h).2])
+
+          theorem sum_rounded_arcs {κ : Type*} [Fintype κ] (A B C δ angleUp sp cp sc : κ → ℝ)
+              (d ε : ℝ) (he0 : 0 ≤ ε) (hA : ∀ k, 0 ≤ A k) (hδ : ∀ k, δ k ≤ angleUp k)
+              (hs : ∀ k, |Real.sin (δ k)-sp k| ≤ ε) (hc : ∀ k, |Real.cos (δ k)-cp k| ≤ ε)
+              (hcp : ∀ k, |cp k| ≤ 1) (hfloor : ∀ k, |sp k*cp k-sc k| ≤ ε) :
+              (∑ k, arcContribution (A k) (B k) (C k) d (δ k)) ≤
+              NineFourierAlgebra373.q
+                (∑ k, (A k * angleUp k + (|B k| + 4 * |C k|) * ε))
+                (∑ k, B k*sp k) (∑ k, C k*sc k) (Real.cos d) := by
+            have h := Finset.sum_le_sum (s := Finset.univ) (fun k _ =>
+              rounded_arc_upper (A k) (B k) (C k) d (δ k) (angleUp k) (sp k) (cp k) (sc k) ε
+                (hA k) he0 (hδ k) (hs k) (hc k) (hcp k) (hfloor k))
+            unfold NineFourierAlgebra373.q
+            simpa only [Finset.sum_add_distrib, Finset.sum_mul] using h
+
+          #print axioms sum_rounded_arcs
+          #print axioms rounded_arc_upper
+          #print axioms upper_cos_from_rounding
+          end N11Formalization.NineRounding373
+          LEAN
+          timeout 120s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineRounding373.olean NineRounding373.lean' | tee ninerounding.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninerounding.log; then exit 1; fi
+          test "$(grep -c 'depends on axioms' ninerounding.log)" -eq 3
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineRounding373'
+
+      - name: Check one frozen two-inner-disk weight certificate
+        if: ${{ !cancelled() && steps.ninegeometry.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/n11/project"
+          cat > NineChart373.lean <<'LEAN'
+          import TenWindow373
+          namespace N11Formalization.NineChart373
+          open WeightedCapacity373 TenBoxes373 ClippedTree373
+          def twoWitnessOK (S R : ℤ) (E F : Box) (p : Wpt) : Bool :=
+            decide (p.1^2+p.2.1^2 ≤ S^2) && !keep E R p && !keep F R p
+
+          theorem miss_of_not_keep (E : Box) (R : ℤ) (p : Wpt) (x y : ℝ)
+              (h : E.In x y) (hn : keep E R p = false) :
+              (R:ℝ)^2 < (x-p.1)^2+(y-p.2.1)^2 := by
+            unfold keep at hn
+            exact integer_gap_cannot_hit h (lt_of_not_ge (of_decide_eq_false hn))
+
+          theorem chart_impossible (S R : ℤ) (E F b : Box) (ps : List Wpt) (cap : ℕ) (tree : Tree)
+              (wok : ps.all (twoWitnessOK S R E F) = true)
+              (checked : verify (S-R) (S+R) R cap tree b ps = true)
+              (gap : 9*cap < total ps)
+              (u v w z : ℝ) (he : E.In u v) (hf : F.In w z)
+              (X Y : Fin 9 → ℝ)
+              (hcent : ∀ i, b.In (X i) (Y i) ∧
+                (↑(S-R) : ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (↑(S+R) : ℝ)^2)
+              (cover : ∀ x y : ℝ, x^2+y^2 ≤ (S:ℝ)^2 →
+                (u-x)^2+(v-y)^2 ≤ (R:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (R:ℝ)^2 ∨
+                  ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (R:ℝ)^2) : False := by
+            apply impossible_list_mass ps X Y R cap
+            · intro p hp
+              have hw := List.all_eq_true.mp wok p hp
+              simp only [twoWitnessOK, Bool.and_eq_true] at hw
+              have hd : p.1^2+p.2.1^2 ≤ S^2 := of_decide_eq_true hw.1.1
+              have hd' : (p.1:ℝ)^2+(p.2.1:ℝ)^2 ≤ (S:ℝ)^2 := by exact_mod_cast hd
+              have h₁ := miss_of_not_keep E R p u v he (by simpa using hw.1.2)
+              have h₂ := miss_of_not_keep F R p w z hf (by simpa using hw.2)
+              exact ((cover p.1 p.2.1 hd').resolve_left (not_le_of_gt h₁)).resolve_left (not_le_of_gt h₂)
+            · intro i
+              exact verify_sound _ _ _ _ _ _ _ checked (X i) (Y i) (hcent i).1 (hcent i).2.1 (hcent i).2.2
+            · simpa using gap
+          #print axioms chart_impossible
+          end N11Formalization.NineChart373
+          LEAN
+          timeout 110s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChart373.olean NineChart373.lean' | tee ninechart.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechart.log; then exit 1; fi
+          mkdir -p nine-chart-input
+          tar -xf ten-archive.tar.gz -C nine-chart-input --wildcards 'twoexact.py' 'charts/e1050000-1275000/weights/*.json'
+          python3 - <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path("nine-chart-input")
+          sys.path.insert(0,str(root))
+          from twoexact import audit
+          paths=sorted((root/"charts/e1050000-1275000/weights").glob("*.json"))
+          assert len(paths)==453
+          j=json.loads(paths[0].read_bytes())
+          S,R=j["S"],j["R"]
+          assert (S,R,j["nouter"]) == (10000000,3730000,9)
+          code,stats=audit(j)
+          pos=0
+          def tree(q):
+              global pos
+              tag=code[pos]
+              pos+=1
+              if tag=="o": return ".empty"
+              if tag=="l": return ".leaf"
+              assert tag=="s"
+              a,b,c,d=q
+              x=(a+b)//2
+              y=(c+d)//2
+              children=((a,x,c,y),(a,x,y,d),(x,b,c,y),(x,b,y,d))
+              return f"(.split ({x}) ({y}) "+" ".join(tree(child) for child in children)+")"
+          b=(-S-R,S+R,-S-R,S+R)
+          t=tree(b)
+          assert pos==len(code)
+          def tup(seq): return "⟨"+", ".join(f"({x})" for x in seq)+"⟩"
+          with open("NineChartPilot373.lean","w") as f:
+              print("import NineChart373\nnamespace N11Formalization.NineChartPilot373\nopen WeightedCapacity373 TenBoxes373 ClippedTree373 NineChart373",file=f)
+              print("set_option maxRecDepth 20000\nset_option maxHeartbeats 0",file=f)
+              for name,box in [("eBox",j["E"]),("fBox",j["F"]),("outer",b)]:
+                  print(f"def {name} : Box := "+tup(box),file=f)
+              print("def ps : List Wpt := ["+",\n".join("("+f"({x}), ({y}), {w}"+")" for x,y,w in j["P"])+"]",file=f)
+              print(f"def qtree : Tree := {t}",file=f)
+              print(f"def cap : ℕ := {stats['worst_cap']}",file=f)
+              print("theorem hw : ps.all (twoWitnessOK 10000000 3730000 eBox fBox) = true := by decide +kernel",file=f)
+              print("theorem hv : verify 6270000 13730000 3730000 cap qtree outer ps = true := by decide +kernel",file=f)
+              print("theorem gap : 9*cap < total ps := by decide +kernel",file=f)
+              print("theorem frozen_impossible : ∀ (u v w z : ℝ), eBox.In u v → fBox.In w z → ∀ (X Y : Fin 9 → ℝ), (∀ i, outer.In (X i) (Y i) ∧ (6270000:ℝ)^2 ≤ (X i)^2+(Y i)^2 ∧ (X i)^2+(Y i)^2 ≤ (13730000:ℝ)^2) → (∀ x y : ℝ, x^2+y^2 ≤ (10000000:ℝ)^2 → (u-x)^2+(v-y)^2 ≤ (3730000:ℝ)^2 ∨ (w-x)^2+(z-y)^2 ≤ (3730000:ℝ)^2 ∨ ∃ i, (X i-x)^2+(Y i-y)^2 ≤ (3730000:ℝ)^2) → False := by\n  exact chart_impossible 10000000 3730000 eBox fBox outer ps cap qtree hw hv gap",file=f)
+              print("#print axioms frozen_impossible\nend N11Formalization.NineChartPilot373", file=f)
+          print(paths[0].name, stats)
+          PY
+          timeout 200s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o NineChartPilot373.olean NineChartPilot373.lean' | tee ninechartpilot.log
+          if grep -E 'sorryAx|Lean\.ofReduce|native_decide' ninechartpilot.log; then exit 1; fi
+          lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v NineChartPilot373'
 
       - name: Retrieve the three pinned ten-disk proof artifacts
         if: env.TEN_JOIN == 'true'
