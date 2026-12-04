@@ -4167,6 +4167,15 @@ jobs:
           run-id: ${{ contains(github.event.head_commit.message, '[nine-w2]') && 47359490919 || contains(github.event.head_commit.message, '[nine-w3]') && 47359527967 || contains(github.event.head_commit.message, '[nine-w4]') && 47359480486 || 0 }}
           github-token: ${{ github.token }}
 
+      - name: Retrieve W4 supplemental c0 checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w4]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-c0?
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 47368677492
+          github-token: ${{ github.token }}
+
       - name: Join and independently replay the full high-window theorem
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
         env:
@@ -4188,7 +4197,7 @@ jobs:
           labels=list("abcdefghijklmnopqr" if w in (2,3) else "abcdefghijkl")
           recovered={2:"cdhjkloqr",3:"abhiklq",4:"bceg",5:"aj"}.get(w,"")
           labels=[lane for lane in labels if lane not in recovered]+[f"{lane}{i}" for lane in recovered for i in range(2)]
-          quarters={2:"d0 h1 k0 l0",3:"a0 b1 h0 k1 l0",4:"c1"}.get(w,"").split()
+          quarters={2:"d0 h1 k0 l0",3:"a0 b1 h0 k1 l0",4:"c0 c1"}.get(w,"").split()
           assert set(quarters)<=set(labels)
           labels=[lane for lane in labels if lane not in quarters]+[f"{lane}{s}" for lane in quarters for s in "ab"]
           for lane in labels:
@@ -4978,6 +4987,7 @@ jobs:
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
+          get parts4 47368677492 'nine-chart-high-high-c0?'
           get parts5 47174468802 'nine-chart-high-high-?'
           get parts5 47256895410 'nine-chart-high-high-??'
           get parts6 47126196691 'nine-chart-small-nine-?'
@@ -4992,7 +5002,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,8,31,30,17,14,3,12]
+          lanes=[1,8,31,30,18,14,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
