@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 6 || 3 }}
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && '["low1-a","low1-b","low1-c"]' || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && (contains(github.event.head_commit.message, '[nine-low-recovery]') && '["low1-a0","low1-a1","low1-a2","low1-b0","low1-b1","low1-b2"]' || '["low1-a","low1-b","low1-c"]') || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -2918,7 +2918,8 @@ jobs:
                   marked["axis"]=next(row for row in rows if row[0]==1)
                   selected=sorted(set(tuple(row[:-1])+(tuple(row[-1]),) for row in marked.values()))
               else:
-                  lane=("low1-a","low1-b","low1-c").index(os.environ["TEN_WINDOW"])
+                  label=os.environ["TEN_WINDOW"]
+                  lane=("low1-a","low1-b","low1-c").index(label[:6])
                   costs=[0,0,0]
                   batches=[[],[],[]]
                   for row in sorted(rows,key=lambda v:(-sum(a>0 for a in v[-1]),v[0],v[1])):
@@ -2926,7 +2927,14 @@ jobs:
                       batches[b].append(row)
                       costs[b]+=len(row[-1])+sum(a>0 for a in row[-1])
                   selected=sorted(batches[lane])
-                  print("Window 1 lane sizes",list(map(len,batches)),"work",costs)
+                  if len(label)==7:
+                      assert lane<2 and label[6] in "012",label
+                      selected=selected[int(label[6])::3]
+                      assert 22<=len(selected)<=24,(label,len(selected))
+                  else:
+                      assert len(label)==6,label
+                  print("Window 1 lane sizes",list(map(len,batches)),"work",costs,
+                        "selected",label,len(selected))
               computed=[]
               for ty,k,lo,hi,z,angles in selected:
                   mod=f"NineLowW1T{ty}P{k:03}"
