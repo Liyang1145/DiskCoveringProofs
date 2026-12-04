@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 6 || 3 }}
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && (contains(github.event.head_commit.message, '[nine-low-recovery]') && '["low1-a0","low1-a1","low1-a2","low1-b0","low1-b1","low1-b2"]' || '["low1-a","low1-b","low1-c"]') || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[nine-high-rescue]') && fromJSON(github.event.head_commit.message).matrix || contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && (contains(github.event.head_commit.message, '[nine-low-recovery]') && '["low1-a0","low1-a1","low1-a2","low1-b0","low1-b1","low1-b2"]' || '["low1-a","low1-b","low1-c"]') || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -4540,8 +4540,16 @@ jobs:
                   lanes[lane].append(k)
                   loads[lane]+=cost(k)+20000
               assert sorted(k for batch in lanes for k in batch)==list(ids)
-              lane=labels.index(os.environ["TEN_WINDOW"])
-              selected=sorted(lanes[lane]) if mode=="high-full" else [weighted[[len(weighted)//2,3*len(weighted)//4,-1][lane]]]
+              label=os.environ["TEN_WINDOW"]
+              lane=labels.index(label[:6])
+              if len(label)==7:
+                  assert mode=="high-full" and label[6] in "01",label
+                  balanced=sorted(lanes[lane],key=lambda k:(-cost(k),k))
+                  selected=sorted(balanced[int(label[6])::2])
+                  print("Rescue checkpoint",label,"work",sum(cost(k) for k in selected))
+              else:
+                  assert len(label)==6,label
+                  selected=sorted(lanes[lane]) if mode=="high-full" else [weighted[[len(weighted)//2,3*len(weighted)//4,-1][lane]]]
               names=[f"NineChartW{w}Part{k:03}" for k in ids]
               refs={tuple(b):f"N11Formalization.{names[k]}.complete" for k,b in enumerate(sections)}
               print(f"Chart w{w}: {count} leaves, {len(sections)} sections; estimated work {loads}; sizes",list(map(len,lanes)))
