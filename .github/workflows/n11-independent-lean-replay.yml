@@ -1,6 +1,6 @@
 name: N11 independent Lean replay
 # W4 runs in the existing balanced high-chart workflow.
-# Launch the W5 chart on the existing balanced 12-lane strategy.
+# Use bounded recovery checkpoints for interrupted high charts.
 
 on:
   push:
