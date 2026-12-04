@@ -4167,6 +4167,15 @@ jobs:
           run-id: ${{ contains(github.event.head_commit.message, '[nine-w2]') && 47359490919 || contains(github.event.head_commit.message, '[nine-w3]') && 47359527967 || contains(github.event.head_commit.message, '[nine-w4]') && 47359480486 || 0 }}
           github-token: ${{ github.token }}
 
+      - name: Retrieve W2 eighth-size recovery checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w2]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-????
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W2 eighth-size run pin
+          github-token: ${{ github.token }}
+
       - name: Retrieve W4 supplemental c0 checkpoints
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w4]') }}
         uses: actions/download-artifact@v4
@@ -4200,6 +4209,9 @@ jobs:
           quarters={2:"d0 h1 k0 l0",3:"a0 b1 h0 k1 l0",4:"c0 c1"}.get(w,"").split()
           assert set(quarters)<=set(labels)
           labels=[lane for lane in labels if lane not in quarters]+[f"{lane}{s}" for lane in quarters for s in "ab"]
+          eighths={2:"d0a h1b l0b"}.get(w,"").split()
+          assert set(eighths)<=set(labels)
+          labels=[lane for lane in labels if lane not in eighths]+[f"{lane}{s}" for lane in eighths for s in "ab"]
           for lane in labels:
               d=work/f"nine-chart-high-high-{lane}"
               assert (d/"NineChartHighAllParts.txt").read_text().splitlines()==expected,lane
@@ -4618,13 +4630,14 @@ jobs:
               assert sorted(k for batch in lanes for k in batch)==list(ids)
               label=os.environ["TEN_WINDOW"]
               lane=labels.index(label[:6])
-              if len(label) in (7,8):
+              if 7<=len(label)<=9:
                   assert mode=="high-full" and label[6] in "01",label
                   balanced=sorted(lanes[lane],key=lambda k:(-cost(k),k))
                   selected=balanced[int(label[6])::2]
-                  if len(label)==8:
-                      assert label[7] in "ab",label
-                      selected=selected["ab".index(label[7])::2]
+                  for suffix in label[7:]:
+                      assert suffix in "ab",label
+                      selected=selected["ab".index(suffix)::2]
+                  assert selected,label
                   selected=sorted(selected)
                   print("Rescue checkpoint",label,"work",sum(cost(k) for k in selected))
               else:
@@ -4980,6 +4993,7 @@ jobs:
           get parts2 47268006100 'nine-chart-high-high-??'
           get parts2 47277448800 'nine-chart-high-high-r?'
           get parts2 47359490919 'nine-chart-high-high-???'
+          get parts2 0 'nine-chart-high-high-????' # W2 eighth-size run pin
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts3 47262501863 'nine-chart-high-high-??'
           get parts3 47271515703 'nine-chart-high-high-??'
@@ -5002,7 +5016,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,8,31,30,18,14,3,12]
+          lanes=[1,8,34,30,18,14,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
