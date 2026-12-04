@@ -1,4 +1,5 @@
 name: N11 independent Lean replay
+# Recover W2 r after confirmed runner shutdown; keep earlier artifacts.
 # Assemble W5 from ten original artifacts and four matching checkpoints.
 # Recover the interrupted W3 q lane in two independent checkpoints.
 # Assemble W7 from its twelve independently checked manifests.
