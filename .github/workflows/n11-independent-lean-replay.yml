@@ -1,4 +1,5 @@
 name: N11 independent Lean replay
+# W2 recovery checkpoints for absent lanes cdhjkl.
 # W4 runs in the existing balanced high-chart workflow.
 # Use bounded recovery checkpoints for interrupted high charts.
 
