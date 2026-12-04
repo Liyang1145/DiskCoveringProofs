@@ -1,4 +1,5 @@
 name: N11 independent Lean replay
+# Recover the interrupted W3 q lane in two independent checkpoints.
 # Assemble W7 from its twelve independently checked manifests.
 # Recover absent W2 lanes o/q separately from the already queued checkpoints.
 # W3 recovery checkpoints for absent lanes abhikl.
