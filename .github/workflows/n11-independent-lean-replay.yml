@@ -1,4 +1,5 @@
 name: N11 independent Lean replay
+# W4: quarter checkpoints for interrupted half lanes c1.
 # Recover W2 r after confirmed runner shutdown; keep earlier artifacts.
 # Assemble W5 from ten original artifacts and four matching checkpoints.
 # Recover the interrupted W3 q lane in two independent checkpoints.
@@ -4593,10 +4594,14 @@ jobs:
               assert sorted(k for batch in lanes for k in batch)==list(ids)
               label=os.environ["TEN_WINDOW"]
               lane=labels.index(label[:6])
-              if len(label)==7:
+              if len(label) in (7,8):
                   assert mode=="high-full" and label[6] in "01",label
                   balanced=sorted(lanes[lane],key=lambda k:(-cost(k),k))
-                  selected=sorted(balanced[int(label[6])::2])
+                  selected=balanced[int(label[6])::2]
+                  if len(label)==8:
+                      assert label[7] in "ab",label
+                      selected=selected["ab".index(label[7])::2]
+                  selected=sorted(selected)
                   print("Rescue checkpoint",label,"work",sum(cost(k) for k in selected))
               else:
                   assert len(label)==6,label
