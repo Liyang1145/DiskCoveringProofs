@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 6 || 3 }}
       matrix:
-        window: ${{ fromJSON(contains(github.event.head_commit.message, '[nine-high-rescue]') && fromJSON(github.event.head_commit.message).matrix || contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && (contains(github.event.head_commit.message, '[nine-low-recovery]') && '["low1-a0","low1-a1","low1-a2","low1-b0","low1-b1","low1-b2"]' || '["low1-a","low1-b","low1-c"]') || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
+        window: ${{ fromJSON(contains(github.event.head_commit.message, '[nine-low-b1-rescue]') && '["low1-b1a","low1-b1b"]' || contains(github.event.head_commit.message, '[nine-high-rescue]') && fromJSON(github.event.head_commit.message).matrix || contains(github.event.head_commit.message, '[ten-full]') && '["first","middle","last"]' || contains(github.event.head_commit.message, '[nine-shard-full]') && '["nine-a","nine-b","nine-c"]' || contains(github.event.head_commit.message, '[nine-low-window1-full]') && (contains(github.event.head_commit.message, '[nine-low-recovery]') && '["low1-a0","low1-a1","low1-a2","low1-b0","low1-b1","low1-b2"]' || '["low1-a","low1-b","low1-c"]') || (contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]')) && contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l","high-m","high-n","high-o","high-p","high-q","high-r"]' || contains(github.event.head_commit.message, '[nine-high-run]') && '["high-a","high-b","high-c","high-d","high-e","high-f","high-g","high-h","high-i","high-j","high-k","high-l"]' || contains(github.event.head_commit.message, '[nine-high-pilot]') && '["high-a","high-b","high-c"]' || (contains(github.event.head_commit.message, '[nine-shells]') && contains(github.event.head_commit.message, '[nine-small-chart]')) && '["nine-shells","nine-small-chart"]' || '["none"]') }}
     defaults:
       run:
         shell: bash
@@ -2931,10 +2931,13 @@ jobs:
                       batches[b].append(row)
                       costs[b]+=len(row[-1])+sum(a>0 for a in row[-1])
                   selected=sorted(batches[lane])
-                  if len(label)==7:
+                  if len(label) in (7,8):
                       assert lane<2 and label[6] in "012",label
                       selected=selected[int(label[6])::3]
                       assert 22<=len(selected)<=24,(label,len(selected))
+                      if len(label)==8:
+                          assert label in ("low1-b1a","low1-b1b"),label
+                          selected=selected["ab".index(label[7])::2]
                   else:
                       assert len(label)==6,label
                   print("Window 1 lane sizes",list(map(len,batches)),"work",costs,
@@ -2970,9 +2973,12 @@ jobs:
           checked=NineLowW0Verified.txt
           if [[ "$NINE_LOW_WINDOW" = pilot1 || "$NINE_LOW_WINDOW" = full1 ]]; then checked=NineLowW1Verified.txt; fi
           : > "$checked"
+          row_timeout=420s
+          if [[ "$TEN_WINDOW" = low1-b1[ab] ]]; then row_timeout=960s; fi
           for src in "${files[@]}"; do
             mod="${src%.lean}"
-            timeout 420s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
+            echo "Checking continuous row $mod"
+            timeout "$row_timeout" lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" | tee "$mod.log"
             if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log"; then exit 1; fi
             test "$(grep -c 'depends on axioms' "$mod.log")" -eq 1
             lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod"
