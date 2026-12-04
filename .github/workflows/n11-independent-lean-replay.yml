@@ -4145,6 +4145,15 @@ jobs:
           run-id: ${{ contains(github.event.head_commit.message, '[nine-w3]') && 47271515703 || 47268006100 }}
           github-token: ${{ github.token }}
 
+      - name: Retrieve the W2 r fallback checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w2]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-r?
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 47277448800
+          github-token: ${{ github.token }}
+
       - name: Join and independently replay the full high-window theorem
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
         env:
@@ -4164,7 +4173,7 @@ jobs:
           root=None
           target=f"NineChartW{w}Complete373"
           labels=list("abcdefghijklmnopqr" if w in (2,3) else "abcdefghijkl")
-          recovered={2:"cdhjkloq",3:"abhiklq",4:"bceg",5:"aj"}.get(w,"")
+          recovered={2:"cdhjkloqr",3:"abhiklq",4:"bceg",5:"aj"}.get(w,"")
           labels=[lane for lane in labels if lane not in recovered]+[f"{lane}{i}" for lane in recovered for i in range(2)]
           for lane in labels:
               d=work/f"nine-chart-high-high-{lane}"
@@ -4940,6 +4949,7 @@ jobs:
           get parts2 47186007056 'nine-chart-high-high-?'
           get parts2 47262492601 'nine-chart-high-high-??'
           get parts2 47268006100 'nine-chart-high-high-??'
+          get parts2 47277448800 'nine-chart-high-high-r?'
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts3 47262501863 'nine-chart-high-high-??'
           get parts3 47271515703 'nine-chart-high-high-??'
@@ -4959,7 +4969,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,8,26,25,16,14,3,12]
+          lanes=[1,8,27,25,16,14,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
