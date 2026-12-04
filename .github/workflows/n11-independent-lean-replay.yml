@@ -1,4 +1,5 @@
 name: N11 independent Lean replay
+# Recover absent W2 lanes o/q separately from the already queued checkpoints.
 # W3 recovery checkpoints for absent lanes abhikl.
 # W2 recovery checkpoints for absent lanes cdhjkl.
 # W4 runs in the existing balanced high-chart workflow.
