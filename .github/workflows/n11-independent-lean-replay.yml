@@ -4114,6 +4114,15 @@ jobs:
           run-id: ${{ contains(github.event.head_commit.message, '[nine-w7]') && 47167569929 || contains(github.event.head_commit.message, '[nine-w5]') && 47174468802 || contains(github.event.head_commit.message, '[nine-w4]') && 47182978059 || contains(github.event.head_commit.message, '[nine-w2]') && 47186007056 || contains(github.event.head_commit.message, '[nine-w3]') && 47186111107 || 0 }}
           github-token: ${{ github.token }}
 
+      - name: Retrieve W5 rescue checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w5]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-??
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 47256895410
+          github-token: ${{ github.token }}
+
       - name: Join and independently replay the full high-window theorem
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') }}
         env:
@@ -4132,7 +4141,9 @@ jobs:
           copied={}
           root=None
           target=f"NineChartW{w}Complete373"
-          labels="abcdefghijklmnopqr" if w in (2,3) else "abcdefghijkl"
+          labels=list("abcdefghijklmnopqr" if w in (2,3) else "abcdefghijkl")
+          if w==5:
+              labels=[lane for lane in labels if lane not in "aj"]+["a0","a1","j0","j1"]
           for lane in labels:
               d=work/f"nine-chart-high-high-{lane}"
               assert (d/"NineChartHighAllParts.txt").read_text().splitlines()==expected,lane
@@ -4898,6 +4909,7 @@ jobs:
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts5 47174468802 'nine-chart-high-high-?'
+          get parts5 47256895410 'nine-chart-high-high-??'
           get parts6 47126196691 'nine-chart-small-nine-?'
           get parts7 47167569929 'nine-chart-high-high-?'
           export FINAL_PROOF_INPUTS="$final"
@@ -4910,7 +4922,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,7,18,18,12,12,3,12]
+          lanes=[1,7,18,18,12,14,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
