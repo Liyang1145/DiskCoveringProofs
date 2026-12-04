@@ -4190,9 +4190,18 @@ jobs:
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-join1]') }}
         uses: actions/download-artifact@v4
         with:
-          pattern: nine-low-window1-low1-?
-          path: ${{ runner.temp }}/n11/low-w1
+          name: nine-low-window1-low1-c
+          path: ${{ runner.temp }}/n11/low-w1/nine-low-window1-low1-c
           run-id: 47154606420
+          github-token: ${{ github.token }}
+
+      - name: Retrieve the six pinned second-window recovery checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-low-join1]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-low-window1-low1-??
+          path: ${{ runner.temp }}/n11/low-w1
+          run-id: 47244408707
           github-token: ${{ github.token }}
 
       - name: Compose the selected complete low-offset obstruction
@@ -4225,7 +4234,8 @@ jobs:
           wanted={module(ty,k) for ty,rows in enumerate(j["cells"]) for k in range(len(rows))}
           assert len(wanted)==count
           verified=set()
-          logs=[dep] if w==0 else [dep/f"nine-low-window1-low1-{x}" for x in "abc"]
+          lanes=("c",*(f"{prefix}{i}" for prefix in "ab" for i in range(3)))
+          logs=[dep] if w==0 else [dep/f"nine-low-window1-low1-{x}" for x in lanes]
           for base in logs:
               run=(base/f"NineLowW{w}Verified.txt").read_text().splitlines()
               assert len(run)==len(set(run)) and set(run)<=wanted and not verified.intersection(run)
@@ -4874,7 +4884,8 @@ jobs:
           get root6 47177841821 nine-chart-w6-complete
           get root7 0 nine-chart-high-complete
           get parts0 47134976395 nine-low-window0-rows
-          get parts1 47154606420 'nine-low-window1-low1-?'
+          get parts1 47154606420 nine-low-window1-low1-c
+          get parts1 47244408707 'nine-low-window1-low1-??'
           get parts2 47186007056 'nine-chart-high-high-?'
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts4 47182978059 'nine-chart-high-high-?'
@@ -4891,7 +4902,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,3,18,18,12,12,3,12]
+          lanes=[1,7,18,18,12,12,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
