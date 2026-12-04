@@ -4935,7 +4935,7 @@ jobs:
           }
           # Zero root IDs are deliberate blockers until their independent Lean replay has succeeded.
           get root0 47189018470 nine-low-complete-w0
-          get root1 0 nine-low-complete-w1
+          get root1 47344802882 nine-low-complete-w1
           get root2 0 nine-chart-high-complete
           get root3 0 nine-chart-high-complete
           get root4 0 nine-chart-high-complete
