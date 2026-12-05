@@ -4229,6 +4229,15 @@ jobs:
           run-id: 47525527718 # W3 finer proof shard pin
           github-token: ${{ github.token }}
 
+      - name: Retrieve W3 modular proof recovery
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w3]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-l0ba-124
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W3 modular proof pin
+          github-token: ${{ github.token }}
+
       - name: Retrieve W4 supplemental c0 checkpoints
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w4]') }}
         uses: actions/download-artifact@v4
@@ -4268,6 +4277,32 @@ jobs:
           singletons={2:{"h1ba":("038","140","353")},3:{"h0ab":("077","343","385"),"h0aa":("117","167","363"),"l0ba":("016","124","323"),"a0ab":("060","172","372")}}.get(w,{})
           assert set(singletons)<=set(labels)
           labels=[lane for lane in labels if lane not in singletons]+[f"{lane}-{k}" for lane,ks in singletons.items() for k in ks]
+          def block_inputs(d,parents):
+              import hashlib,re
+              manifest=d/"NineChartHighHelpers.txt"
+              build=d/"NineChartHighHelperBuild.txt"
+              refs=lambda p: {line.split()[1] for line in p.read_text().splitlines() if re.fullmatch(r"import NineChartW[23]Part[0-9]{3}Block[0-9]{3}",line)}
+              canonical={mod:refs(d/(mod+".lean")) for mod in parents}
+              if not manifest.exists():
+                  assert not build.exists() and not any(canonical.values()) and not list(d.glob("NineChartW*Block*.olean")),d
+                  return {}
+              have={}
+              declared=set()
+              for row in manifest.read_text().splitlines():
+                  parent,mod,source_digest,binary_digest=row.split()
+                  assert parent in canonical and mod in canonical[parent],(d,row)
+                  assert re.fullmatch(re.escape(parent)+r"Block[0-9]{3}",mod) and mod not in have,row
+                  source,binary=d/(mod+".lean"),d/(mod+".olean")
+                  for file,digest in [(source,source_digest),(binary,binary_digest)]:
+                      assert file.stat().st_size>0 and hashlib.sha256(file.read_bytes()).hexdigest()==digest,file
+                  assert refs(source)<=(have.keys() & canonical[parent]),(d,mod)
+                  have[mod]=binary
+                  declared.add(f"{parent} {mod}")
+              assert set(build.read_text().splitlines())==declared,d
+              assert have.keys()==set().union(*canonical.values()),d
+              assert {p.stem for p in d.glob("NineChartW*Block*.olean")}==have.keys(),d
+              return have
+          helpers={}
           for lane in labels:
               d=work/f"nine-chart-high-high-{lane}"
               assert (d/"NineChartHighAllParts.txt").read_text().splitlines()==expected,lane
@@ -4281,6 +4316,9 @@ jobs:
               source=(d/(target+".lean")).read_bytes()
               if root is None: root=source
               assert source==root,lane
+              extra=block_inputs(d,have)
+              assert not (helpers.keys() & extra.keys()),d
+              helpers.update(extra)
               for name in have:
                   f=d/(name+".olean")
                   assert f.stat().st_size>0,name
@@ -4288,7 +4326,7 @@ jobs:
           assert planned==set(expected) and set(copied)==set(expected)
           assert {l.removeprefix("import ") for l in root.decode().splitlines()
                   if l.startswith("import NineChartW")}==set(expected)
-          for name,f in copied.items():
+          for name,f in (copied|helpers).items():
               shutil.copyfile(f,name+".olean")
           Path(target+".lean").write_bytes(root)
           print("Verified",count,"unique high-chart parts and their common root")
@@ -4475,6 +4513,7 @@ jobs:
       - name: Compose the selected nine-disk chart region
         id: ninechartselected
         env:
+          NINE_CHART_MODULAR: ${{ contains(github.event.head_commit.message, '[nine-modular]') }}
           NINE_HIGH_WIDE: ${{ contains(github.event.head_commit.message, '[nine-w2]') || contains(github.event.head_commit.message, '[nine-w3]') }}
           NINE_HIGH_WINDOW: ${{ contains(github.event.head_commit.message, '[nine-w3]') && '3' || contains(github.event.head_commit.message, '[nine-w4]') && '4' || contains(github.event.head_commit.message, '[nine-w5]') && '5' || contains(github.event.head_commit.message, '[nine-w6]') && '6' || contains(github.event.head_commit.message, '[nine-w7]') && '7' || '2' }}
           NINE_CHART_MODE: ${{ contains(github.event.head_commit.message, '[nine-high-run]') && 'high-full' || contains(github.event.head_commit.message, '[nine-high-pilot]') && 'high-pilot' || contains(github.event.head_commit.message, '[nine-shard-full]') && 'shard-full' || contains(github.event.head_commit.message, '[nine-shard-pilot]') && 'shard-pilot' || contains(github.event.head_commit.message, '[nine-small-chart]') && 'small' || 'pilot' }}
@@ -4650,6 +4689,47 @@ jobs:
               print(f"theorem complete : ({box(q)}:HubRegion).All Bad := {top}",file=f)
               print(f"#print axioms complete\nend N11Formalization.{mod}",file=f)
               f.close()
+          def split_part_module(mod):
+              # The generated file has one complete top-level declaration per line.
+              path=Path(mod+".lean")
+              baseline=path.read_text().splitlines()
+              header=baseline[:5]
+              assert len(header)==5 and header[0]=="import NineChartCombine373"
+              assert baseline[-3].startswith("theorem complete :") and baseline[-2]=="#print axioms complete"
+              assert baseline[-1]==f"end N11Formalization.{mod}"
+              declarations=baseline[5:-3]
+              def symbol(line):
+                  kind,name,*_=line.split()
+                  assert kind in ("def","theorem") and name.isidentifier(),line[:100]
+                  return name
+              names=[symbol(line) for line in declarations]
+              assert len(names)==len(set(names))
+              chunks=[]; chunk=[]; heavies=0
+              for decl in declarations:
+                  chunk.append(decl)
+                  heavies+=decl.count("decide +kernel")
+                  if heavies>=30 or len(chunk)>=150:
+                      chunks.append(chunk); chunk=[]; heavies=0
+              if chunk: chunks.append(chunk)
+              assert len(chunks)>1
+              helpers=[f"{mod}Block{i:03}" for i in range(len(chunks))]
+              owner={symbol(decl):h for h,block in zip(helpers,chunks,strict=True) for decl in block}
+              import re
+              def deps(lines):
+                  return {owner[token] for line in lines for token in re.findall(r"[A-Za-z_][A-Za-z_0-9]*",line) if token in owner}
+              seen=set()
+              for h,block in zip(helpers,chunks,strict=True):
+                  need=deps(block)-{h}
+                  assert need<=seen,(h,need-seen)
+                  # Keep the canonical namespace, so the theorem statement and the root imports do not change.
+                  output=[header[0],*("import "+v for v in sorted(need)),*header[1:],*block,
+                          "#print axioms "+symbol(block[-1]),baseline[-1]]
+                  Path(h+".lean").write_text("\n".join(output)+"\n")
+                  seen.add(h)
+              # Import all parts (in particular any transitive dependencies); none can be omitted.
+              path.write_text("\n".join([header[0],*("import "+h for h in helpers),*header[1:],*baseline[-3:]])+"\n")
+              Path("NineChartHighHelperBuild.txt").write_text("".join(f"{mod} {h}\n" for h in helpers))
+              print("Modularized",mod,len(declarations),"declarations into",len(helpers),"independently replayed blocks")
           mode=os.environ["NINE_CHART_MODE"]
           if mode=="pilot":
               write("NineChartMixedPilot373",q,{})
@@ -4712,6 +4792,9 @@ jobs:
               for k in selected:
                   print("Generating",names[k],"work",cost(k))
                   write(names[k],sections[k],{})
+              if os.environ["NINE_CHART_MODULAR"]=="true":
+                  assert len(selected)==1
+                  split_part_module(names[selected[0]])
               write(f"NineChartW{w}Complete373",rr0,refs,names)
               Path("NineChartHighManifest.txt").write_text("".join(names[k]+"\n" for k in selected))
               Path("NineChartHighAllParts.txt").write_text("".join(n+"\n" for n in names))
@@ -4791,6 +4874,16 @@ jobs:
               echo "END $label status=$status $(date -u +%FT%TZ)"
               return "$status"
             }
+            if [ -f NineChartHighHelperBuild.txt ]; then
+              : > NineChartHighHelpers.txt
+              while read -r parent helper; do
+                replay_phase "compile $helper" timeout -k 30s "$section_timeout" /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$helper" 2>&1 | tee "$helper.log"
+                if grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$helper.log"; then exit 1; fi
+                grep -Eq 'depends on axioms|does not depend on any axioms' "$helper.log"
+                replay_phase "independent replay $helper" timeout -k 30s 900s /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$helper" 2>&1 | tee -a "$helper.log"
+                printf '%s %s %s %s\n' "$parent" "$helper" "$(sha256sum "$helper.lean" | cut -d' ' -f1)" "$(sha256sum "$helper.olean" | cut -d' ' -f1)" >> NineChartHighHelpers.txt
+              done < NineChartHighHelperBuild.txt
+            fi
             while read -r mod; do
               if replay_phase "compile $mod" timeout -k 30s "$section_timeout" /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" 2>&1 | tee "$mod.log" &&
                  ! grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log" &&
@@ -5090,6 +5183,7 @@ jobs:
           get parts3 47472597063 'nine-chart-high-high-????-???' # W3 singleton run pin
           get parts3 47475760333 'nine-chart-high-high-????-???' # W3 additional singleton pin
           get parts3 47525527718 'nine-chart-high-high-????-???' # W3 finer proof shard pin
+          get parts3 0 'nine-chart-high-high-l0ba-124' # W3 modular proof pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
@@ -5114,6 +5208,31 @@ jobs:
               assert len(paths)==1,(base,name,paths)
               assert paths[0].stat().st_size>0,paths[0]
               return paths[0]
+          def block_inputs(d,parents):
+              import hashlib,re
+              manifest=d/"NineChartHighHelpers.txt"
+              build=d/"NineChartHighHelperBuild.txt"
+              refs=lambda p: {line.split()[1] for line in p.read_text().splitlines() if re.fullmatch(r"import NineChartW[23]Part[0-9]{3}Block[0-9]{3}",line)}
+              canonical={mod:refs(d/(mod+".lean")) for mod in parents}
+              if not manifest.exists():
+                  assert not build.exists() and not any(canonical.values()) and not list(d.glob("NineChartW*Block*.olean")),d
+                  return {}
+              have={}
+              declared=set()
+              for row in manifest.read_text().splitlines():
+                  parent,mod,source_digest,binary_digest=row.split()
+                  assert parent in canonical and mod in canonical[parent],(d,row)
+                  assert re.fullmatch(re.escape(parent)+r"Block[0-9]{3}",mod) and mod not in have,row
+                  source,binary=d/(mod+".lean"),d/(mod+".olean")
+                  for file,digest in [(source,source_digest),(binary,binary_digest)]:
+                      assert file.stat().st_size>0 and hashlib.sha256(file.read_bytes()).hexdigest()==digest,file
+                  assert refs(source)<=(have.keys() & canonical[parent]),(d,mod)
+                  have[mod]=binary
+                  declared.add(f"{parent} {mod}")
+              assert set(build.read_text().splitlines())==declared,d
+              assert have.keys()==set().union(*canonical.values()),d
+              assert {p.stem for p in d.glob("NineChartW*Block*.olean")}==have.keys(),d
+              return have
           for w,(root,count,manifest,nlanes) in enumerate(zip(roots,counts,manifests,lanes,strict=True)):
               dep=p/f"parts{w}"
               selected=list(dep.rglob(manifest+".txt"))
@@ -5123,9 +5242,14 @@ jobs:
                   selected=[p for p in selected if p not in failed]
               assert len(selected)==nlanes,(w,selected)
               verify={}
+              helpers={}
               for ledger in selected:
                   names=ledger.read_text().splitlines()
                   assert names and len(names)==len(set(names)),ledger
+                  if w in (2,3):
+                      extra=block_inputs(ledger.parent,names)
+                      assert not (helpers.keys() & extra.keys()),ledger
+                      helpers.update(extra)
                   for mod in names:
                       assert mod not in verify,(w,mod)
                       verify[mod]=single(ledger.parent,mod+".olean")
@@ -5134,7 +5258,7 @@ jobs:
               imported={line.removeprefix("import ") for line in root_src.read_text().splitlines() if line.startswith("import ")}
               wanted=imported-{"NineLowGlue373","NineTrig373","NineChartCombine373"}
               assert wanted==set(verify) and len(wanted)==count,(w,wanted^set(verify))
-              for mod,f in verify.items():
+              for mod,f in (verify|helpers).items():
                   assert not Path(mod+".olean").exists(),mod
                   os.link(f,mod+".olean")  # Same runner volume; do not duplicate every certificate file.
               shutil.copyfile(root_bin,root+".olean")
