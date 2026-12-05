@@ -5164,3 +5164,4 @@ jobs:
           find "$root" -type f \( -name kernel -o -name CReplay37078.log \) -exec cat {} +
           echo "Scope: frozen unrestricted 0.37078 lower endpoint and explicit 56-digit upper bound; does not prove exact optimality or a Lean 0.373 lower bound." >> "$GITHUB_STEP_SUMMARY"
 # Replay the fully archived W4 interval.
+# Complete the W3 missing modules as separate checks.
