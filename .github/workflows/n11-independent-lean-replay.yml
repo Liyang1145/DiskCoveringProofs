@@ -5211,3 +5211,4 @@ jobs:
 # Replay the fully archived W4 interval.
 # Complete the W3 missing modules as separate checks.
 # Recheck the remaining W3 modules with smaller internal blocks.
+# Collect streamed resource diagnostics for the remaining W3 modules.
