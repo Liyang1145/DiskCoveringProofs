@@ -4211,6 +4211,24 @@ jobs:
           run-id: 47475760333 # W3 additional singleton pin
           github-token: ${{ github.token }}
 
+      - name: Retrieve W2 finer internal shard checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w2]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-????-???
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W2 finer proof shard pin
+          github-token: ${{ github.token }}
+
+      - name: Retrieve W3 finer internal shard checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w3]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-????-???
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W3 finer proof shard pin
+          github-token: ${{ github.token }}
+
       - name: Retrieve W4 supplemental c0 checkpoints
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w4]') }}
         uses: actions/download-artifact@v4
@@ -4567,7 +4585,9 @@ jobs:
                   a,b,c,d=q
                   clip=[p for p in pts if max(a-p[0],p[0]-b,0)**2+max(c-p[1],p[1]-d,0)**2<=3730000**2]
                   bq=f"({pack(q)} : Box)"
-                  if n<=128 and n*max(1,len(clip))<=6000 or node is None:
+                  precise=os.environ["TEN_WINDOW"] in {"high-h1ba-140","high-l0ba-124","high-a0ab-060","high-h0ab-077"}
+                  max_leaves,max_cost=(64,2400) if precise else (128,6000)
+                  if (n<=max_leaves and n*max(1,len(clip))<=max_cost) or node is None:
                       name=f"bound{i}p{out}";out+=1;partitions+=1
                       print(f"def {name}pts : List Wpt := {enc_points(clip)}",file=f)
                       print(f"def {name}tree : Tree := {expr}",file=f)
@@ -5038,6 +5058,7 @@ jobs:
           get parts2 47359490919 'nine-chart-high-high-???'
           get parts2 47394308444 'nine-chart-high-high-????' # W2 eighth-size run pin
           get parts2 47475753903 'nine-chart-high-high-????-???' # W2 additional singleton pin
+          get parts2 0 'nine-chart-high-high-????-???' # W2 finer proof shard pin
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts3 47262501863 'nine-chart-high-high-??'
           get parts3 47271515703 'nine-chart-high-high-??'
@@ -5045,6 +5066,7 @@ jobs:
           get parts3 47462275633 'nine-chart-high-high-????' # W3 eighth-size run pin
           get parts3 47472597063 'nine-chart-high-high-????-???' # W3 singleton run pin
           get parts3 47475760333 'nine-chart-high-high-????-???' # W3 additional singleton pin
+          get parts3 0 'nine-chart-high-high-????-???' # W3 finer proof shard pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
