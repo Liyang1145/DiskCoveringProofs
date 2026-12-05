@@ -4226,7 +4226,7 @@ jobs:
         with:
           pattern: nine-chart-high-high-????-???
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: 47525527718 # W3 finer proof shard pin
+          run-id: 47535152998 # W3 finer proof shard pin
           github-token: ${{ github.token }}
 
       - name: Retrieve W3 modular proof recovery
@@ -5182,7 +5182,7 @@ jobs:
           get parts3 47462275633 'nine-chart-high-high-????' # W3 eighth-size run pin
           get parts3 47472597063 'nine-chart-high-high-????-???' # W3 singleton run pin
           get parts3 47475760333 'nine-chart-high-high-????-???' # W3 additional singleton pin
-          get parts3 47525527718 'nine-chart-high-high-????-???' # W3 finer proof shard pin
+          get parts3 47535152998 'nine-chart-high-high-????-???' # W3 finer proof shard pin
           get parts3 47529637346 'nine-chart-high-high-l0ba-124' # W3 modular proof pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
