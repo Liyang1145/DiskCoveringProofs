@@ -4184,6 +4184,15 @@ jobs:
           run-id: 47462275633 # W3 eighth-size run pin
           github-token: ${{ github.token }}
 
+      - name: Retrieve W3 singleton recovery checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w3]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-????-???
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W3 singleton run pin
+          github-token: ${{ github.token }}
+
       - name: Retrieve W4 supplemental c0 checkpoints
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w4]') }}
         uses: actions/download-artifact@v4
@@ -4220,6 +4229,9 @@ jobs:
           eighths={2:"d0a h1b l0b",3:"a0a h0a l0b"}.get(w,"").split()
           assert set(eighths)<=set(labels)
           labels=[lane for lane in labels if lane not in eighths]+[f"{lane}{s}" for lane in eighths for s in "ab"]
+          singletons={3:{"h0ab":("077","343","385")}}.get(w,{})
+          assert set(singletons)<=set(labels)
+          labels=[lane for lane in labels if lane not in singletons]+[f"{lane}-{k}" for lane,ks in singletons.items() for k in ks]
           for lane in labels:
               d=work/f"nine-chart-high-high-{lane}"
               assert (d/"NineChartHighAllParts.txt").read_text().splitlines()==expected,lane
@@ -4636,7 +4648,9 @@ jobs:
                   lanes[lane].append(k)
                   loads[lane]+=cost(k)+20000
               assert sorted(k for batch in lanes for k in batch)==list(ids)
-              label=os.environ["TEN_WINDOW"]
+              full_label=os.environ["TEN_WINDOW"]
+              label,dash,one=full_label[:9],full_label[9:10],full_label[10:]
+              assert (not dash and len(full_label)<=9) or (dash=="-" and len(one)==3 and one.isascii() and one.isdecimal()),full_label
               lane=labels.index(label[:6])
               if 7<=len(label)<=9:
                   assert mode=="high-full" and label[6] in "01",label
@@ -4651,6 +4665,9 @@ jobs:
               else:
                   assert len(label)==6,label
                   selected=sorted(lanes[lane]) if mode=="high-full" else [weighted[[len(weighted)//2,3*len(weighted)//4,-1][lane]]]
+              if dash:
+                  assert int(one) in selected, (full_label,selected)
+                  selected=[int(one)]
               names=[f"NineChartW{w}Part{k:03}" for k in ids]
               refs={tuple(b):f"N11Formalization.{names[k]}.complete" for k,b in enumerate(sections)}
               print(f"Chart w{w}: {count} leaves, {len(sections)} sections; estimated work {loads}; sizes",list(map(len,lanes)))
@@ -5007,6 +5024,7 @@ jobs:
           get parts3 47271515703 'nine-chart-high-high-??'
           get parts3 47359527967 'nine-chart-high-high-???'
           get parts3 47462275633 'nine-chart-high-high-????' # W3 eighth-size run pin
+          get parts3 0 'nine-chart-high-high-????-???' # W3 singleton run pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
@@ -5025,7 +5043,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,8,34,33,18,14,3,12]
+          lanes=[1,8,34,35,18,14,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
