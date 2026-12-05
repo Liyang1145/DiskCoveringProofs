@@ -4217,7 +4217,7 @@ jobs:
         with:
           pattern: nine-chart-high-high-????-???
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: 0 # W2 finer proof shard pin
+          run-id: 47486821815 # W2 finer proof shard pin
           github-token: ${{ github.token }}
 
       - name: Retrieve W3 finer internal shard checkpoints
@@ -4226,7 +4226,7 @@ jobs:
         with:
           pattern: nine-chart-high-high-????-???
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: 0 # W3 finer proof shard pin
+          run-id: 47486825572 # W3 finer proof shard pin
           github-token: ${{ github.token }}
 
       - name: Retrieve W4 supplemental c0 checkpoints
@@ -5058,7 +5058,7 @@ jobs:
           get parts2 47359490919 'nine-chart-high-high-???'
           get parts2 47394308444 'nine-chart-high-high-????' # W2 eighth-size run pin
           get parts2 47475753903 'nine-chart-high-high-????-???' # W2 additional singleton pin
-          get parts2 0 'nine-chart-high-high-????-???' # W2 finer proof shard pin
+          get parts2 47486821815 'nine-chart-high-high-????-???' # W2 finer proof shard pin
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts3 47262501863 'nine-chart-high-high-??'
           get parts3 47271515703 'nine-chart-high-high-??'
@@ -5066,7 +5066,7 @@ jobs:
           get parts3 47462275633 'nine-chart-high-high-????' # W3 eighth-size run pin
           get parts3 47472597063 'nine-chart-high-high-????-???' # W3 singleton run pin
           get parts3 47475760333 'nine-chart-high-high-????-???' # W3 additional singleton pin
-          get parts3 0 'nine-chart-high-high-????-???' # W3 finer proof shard pin
+          get parts3 47486825572 'nine-chart-high-high-????-???' # W3 finer proof shard pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
