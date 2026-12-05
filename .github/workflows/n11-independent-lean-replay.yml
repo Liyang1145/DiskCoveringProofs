@@ -5338,3 +5338,4 @@ jobs:
 # Collect streamed resource diagnostics for the remaining W3 modules.
 # Replay W3 Part124 with independently checked helper imports.
 # Replay the two remaining W3 parts with independently checked helper imports.
+# Replay the fully archived W2 interval, including checked modular dependencies.
