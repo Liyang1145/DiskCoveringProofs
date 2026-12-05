@@ -4193,6 +4193,24 @@ jobs:
           run-id: 47472597063 # W3 singleton run pin
           github-token: ${{ github.token }}
 
+      - name: Retrieve W2 additional singleton checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w2]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-????-???
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W2 additional singleton pin
+          github-token: ${{ github.token }}
+
+      - name: Retrieve W3 additional singleton checkpoints
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w3]') }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nine-chart-high-high-????-???
+          path: ${{ runner.temp }}/n11/high-chart-join
+          run-id: 0 # W3 additional singleton pin
+          github-token: ${{ github.token }}
+
       - name: Retrieve W4 supplemental c0 checkpoints
         if: ${{ !cancelled() && contains(github.event.head_commit.message, '[nine-high-join]') && contains(github.event.head_commit.message, '[nine-w4]') }}
         uses: actions/download-artifact@v4
@@ -4229,7 +4247,7 @@ jobs:
           eighths={2:"d0a h1b l0b",3:"a0a h0a l0b"}.get(w,"").split()
           assert set(eighths)<=set(labels)
           labels=[lane for lane in labels if lane not in eighths]+[f"{lane}{s}" for lane in eighths for s in "ab"]
-          singletons={3:{"h0ab":("077","343","385")}}.get(w,{})
+          singletons={2:{"h1ba":("038","140","353")},3:{"h0ab":("077","343","385"),"h0aa":("117","167","363"),"l0ba":("016","124","323"),"a0ab":("060","172","372")}}.get(w,{})
           assert set(singletons)<=set(labels)
           labels=[lane for lane in labels if lane not in singletons]+[f"{lane}-{k}" for lane,ks in singletons.items() for k in ks]
           for lane in labels:
@@ -5019,12 +5037,14 @@ jobs:
           get parts2 47277448800 'nine-chart-high-high-r?'
           get parts2 47359490919 'nine-chart-high-high-???'
           get parts2 47394308444 'nine-chart-high-high-????' # W2 eighth-size run pin
+          get parts2 0 'nine-chart-high-high-????-???' # W2 additional singleton pin
           get parts3 47186111107 'nine-chart-high-high-?'
           get parts3 47262501863 'nine-chart-high-high-??'
           get parts3 47271515703 'nine-chart-high-high-??'
           get parts3 47359527967 'nine-chart-high-high-???'
           get parts3 47462275633 'nine-chart-high-high-????' # W3 eighth-size run pin
           get parts3 47472597063 'nine-chart-high-high-????-???' # W3 singleton run pin
+          get parts3 0 'nine-chart-high-high-????-???' # W3 additional singleton pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
@@ -5043,7 +5063,7 @@ jobs:
           counts=[53,208,404,389,321,280,102,285]
           manifests=["NineLowW0Verified","NineLowW1Verified",*(["NineChartHighVerified"]*4),
                      "NineChartSmallVerified","NineChartHighVerified"]
-          lanes=[1,8,34,35,18,14,3,12]
+          lanes=[1,8,36,41,18,14,3,12]
           def single(base,name):
               paths=list(base.rglob(name))
               assert len(paths)==1,(base,name,paths)
