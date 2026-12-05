@@ -4768,11 +4768,34 @@ jobs:
             : > NineChartHighFailed.txt
             section_timeout=1500s
             if [ "$NINE_HIGH_WIDE" = true ]; then section_timeout=2100s; fi
+            replay_phase() {
+              local label="$1" status pid
+              shift
+              echo "BEGIN $label $(date -u +%FT%TZ)"
+              (
+                while true; do
+                  echo "RESOURCE $label $(date -u +%FT%TZ)"
+                  grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo || true
+                  for f in /sys/fs/cgroup/{memory.current,memory.peak,memory.max,memory.events}; do
+                    if [ -r "$f" ]; then printf '%s: ' "$f"; tr '\n' ' ' < "$f"; echo; fi
+                  done
+                  df -hP "$PWD"
+                  ps -eo pid,comm,rss,etime --sort=-rss | head -8 || true
+                  sleep 60
+                done
+              ) &
+              pid=$!
+              "$@" && status=0 || status=$?
+              kill "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              echo "END $label status=$status $(date -u +%FT%TZ)"
+              return "$status"
+            }
             while read -r mod; do
-              if timeout -k 30s "$section_timeout" lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" > "$mod.log" 2>&1 &&
+              if replay_phase "compile $mod" timeout -k 30s "$section_timeout" /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; lean -j1 -o "$1.olean" "$1.lean"' _ "$mod" 2>&1 | tee "$mod.log" &&
                  ! grep -E 'sorryAx|Lean\.ofReduce|native_decide' "$mod.log" &&
                  grep -q 'depends on axioms' "$mod.log" &&
-                 timeout -k 30s 900s lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod" >> "$mod.log" 2>&1; then
+                 replay_phase "independent replay $mod" timeout -k 30s 900s /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD:$LEAN_PATH"; leanchecker -v "$1"' _ "$mod" 2>&1 | tee -a "$mod.log"; then
                 printf '%s\n' "$mod" >> NineChartHighVerified.txt
               else
                 printf '%s\n' "$mod" >> NineChartHighFailed.txt
