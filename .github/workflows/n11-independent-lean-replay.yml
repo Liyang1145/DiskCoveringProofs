@@ -4181,7 +4181,7 @@ jobs:
         with:
           pattern: nine-chart-high-high-????
           path: ${{ runner.temp }}/n11/high-chart-join
-          run-id: 0 # W3 eighth-size run pin
+          run-id: 47462275633 # W3 eighth-size run pin
           github-token: ${{ github.token }}
 
       - name: Retrieve W4 supplemental c0 checkpoints
@@ -5006,7 +5006,7 @@ jobs:
           get parts3 47262501863 'nine-chart-high-high-??'
           get parts3 47271515703 'nine-chart-high-high-??'
           get parts3 47359527967 'nine-chart-high-high-???'
-          get parts3 0 'nine-chart-high-high-????' # W3 eighth-size run pin
+          get parts3 47462275633 'nine-chart-high-high-????' # W3 eighth-size run pin
           get parts4 47182978059 'nine-chart-high-high-?'
           get parts4 47257015756 'nine-chart-high-high-??'
           get parts4 47359480486 'nine-chart-high-high-???'
