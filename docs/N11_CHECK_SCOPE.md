@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Eleven disks: scope of the portable arithmetic checker
 
+For the complete formal proof of the exact global optimum, use the [Lean release and replay archive](../cover11/lean-exact/README.md). This page documents the separate legacy Python checker.
+
 Run from a fresh clone, with Python 3.10 or newer:
 
 ```sh

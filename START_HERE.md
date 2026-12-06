@@ -17,12 +17,7 @@ python tools/project_status.py --json
 2. n11/n12 的公开算术入口可以直接运行；见
    [数学复现范围](docs/REPRODUCIBILITY.md)。n12 完整 k10 已做过一次新鲜重放，
    默认命令仍会重新计算，不读取该报告作为接受前提。
-3. n11 继续形式化时先运行 `make restore-n11-wip`，下载2383项完整自有源码、
-   固定依赖配置和必要工具，阅读 [最新 WIP 交接](assets/replay/n11-wip/HANDOFF.json)。
-   源码还原在 `build/n11-wip/assets/lean`；第三方 Lean/Mathlib 缓存另按配置获取。
-   当前根不是最后已验收的 A25 根，保留的旧根备份可以核对；不要把正在验证的
-   新模块计为已付数学义务。原串行脚本含维护者本地路径，须创建适应新主机的
-   独立启动器；源码快照本次没有重新编译。
+3. **n=11 精确全局最优性已在 Lean 中完成。** 先看[最终定理与复跑包](cover11/lean-exact/README.md)，按固定工具链从源码复跑。旧 WIP 仅作归档。
 4. n23–25 先下载 55 文件核心包；全量百万文件清单另有固定哈希下载。
    核心包与全量清单均不等于全部数据已公开。见
    [缺件、下载与服务器导出方案](docs/REPLAY_ASSET_PLAN.md)。

@@ -1,6 +1,6 @@
 {
   "schema": "disk-covering-agent-handoff-v1",
-  "updated_at": "2026-12-03T02:38:19Z",
+  "updated_at": "2026-12-06T09:30:00Z",
   "complete_global_math_replay_available": false,
   "entry": "START_HERE.md",
   "instructions": "AGENTS.md",
@@ -8,8 +8,20 @@
   "orders": [
     {
       "n": 11,
-      "current_scope": "Archived source proof; Lean arbitrary-center full-disk theorem incomplete. Last accepted framework A25, current tree WIP.",
+      "current_scope": "Complete Lean formalization of the exact unrestricted n=11 optimum, including attainment and exclusion of all smaller radii. Final theorem compiled and passed standalone leanchecker.",
       "authorities": [
+        {
+          "path": "cover11/lean-exact/AN11ActualGlobalValue.lean",
+          "bytes": 1617,
+          "sha256": "f9d74f1098de374c2f8be167c14b86c7496b6c9b13d0b5d7b087e3f6a3186ab7",
+          "encoding": "identity"
+        },
+        {
+          "path": "cover11/lean-exact/README.md",
+          "bytes": 2934,
+          "sha256": "ceec338b39045ee185ebb766d14379309a466b8fefb6cc0f7cca84493befa3e9",
+          "encoding": "identity"
+        },
         {
           "path": "cover11/proof_bundle/research-2026/team-current/lead/N11-GLOBAL-OPTIMALITY-THEOREM.md",
           "sha256": "ee8ffdbac54d5897850c60befda0a880f771ddf086c5d8b6dd91902040aedcd1",
@@ -20,17 +32,12 @@
       "fresh_portable_commands": [
         "python tools/check_math.py n11"
       ],
-      "asset_availability": "Public n11 arithmetic plus complete own-source WIP Release snapshot (2383 files); third-party pinned Lean/Mathlib dependencies retrieved separately, build not accepted.",
+      "asset_availability": "Public 721-module source replay archive; pinned Lean and Mathlib are obtained separately.",
       "next_actions": [
-        "Replay the independent Lean 0.37078 bound and exact-integer 0.373 certificate from assets/replay/n11-independent-20261203/README.md; port the 0.373 certificate soundness and full geometric reduction to Lean.",
-        "Finish serial C450 gates/builds, preserving timeout/failure logs. Then root-integrate Source14..36 and prove the telescope from empty drop36 to h450; an empty tail does not pay the last segment itself.",
-        "Run frozen root builds first, then fresh type/axiom/control probes and a newly tagged manifest/acceptance for the actual current root.",
-        "Instantiate the balanced two-table and six other class inputs. Fix switch aggregation/identity bridge first; qualify LeafControls bound 1/2000 versus SwitchBatch bound 141/1000000.",
-        "Complete the remaining energy certificates; 389 require actual mathematical certificate/refinement work.",
-        "Review the submitted written reduction and check equivalence of the two exact radius definitions."
+        "Reproduce the public source archive from a clean directory with the pinned Lean and Mathlib revisions. Classification of all optimal configurations is not claimed."
       ],
       "complete_fresh_global_replay": false,
-      "latest_source_handoff": "assets/replay/n11-wip/HANDOFF.json",
+      "latest_source_handoff": "cover11/lean-exact/README.md",
       "last_accepted_credits": {
         "c450_paid": 11,
         "c450_total": 36,
@@ -79,6 +86,27 @@
           }
         ],
         "missing": "End-to-end Lean replay of the 0.373 bound and a matching global lower bound at the isolated optimum root."
+      },
+      "historical_next_actions": [
+        "Replay the independent Lean 0.37078 bound and exact-integer 0.373 certificate from assets/replay/n11-independent-20261203/README.md; port the 0.373 certificate soundness and full geometric reduction to Lean.",
+        "Finish serial C450 gates/builds, preserving timeout/failure logs. Then root-integrate Source14..36 and prove the telescope from empty drop36 to h450; an empty tail does not pay the last segment itself.",
+        "Run frozen root builds first, then fresh type/axiom/control probes and a newly tagged manifest/acceptance for the actual current root.",
+        "Instantiate the balanced two-table and six other class inputs. Fix switch aggregation/identity bridge first; qualify LeafControls bound 1/2000 versus SwitchBatch bound 141/1000000.",
+        "Complete the remaining energy certificates; 389 require actual mathematical certificate/refinement work.",
+        "Review the submitted written reduction and check equivalence of the two exact radius definitions."
+      ],
+      "exact_lean_20261206": {
+        "archive": {
+          "path": "cover11/lean-exact/n11-exact-global-optimum-lean-replay.tar.gz",
+          "bytes": 1652115,
+          "sha256": "0ad43ec93d40fc9db2097d02fa1c0c7443a2f8bbac1f81a6f2292095f31a06c8",
+          "encoding": "identity"
+        },
+        "root": "N11IndependentRelease.FixedContact40.TinyHess.exact_global_value",
+        "radius_approx": "0.37998385311983869",
+        "lean_compiled": true,
+        "standalone_leanchecker_passed": true,
+        "publishing_rebuilt_all_modules_cold": false
       }
     },
     {

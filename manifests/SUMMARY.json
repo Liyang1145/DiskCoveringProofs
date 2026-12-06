@@ -20,8 +20,8 @@
     12,
     14
   ],
-  "delivered_files": 15200,
-  "delivered_original_bytes": 3049529156,
+  "delivered_files": 15207,
+  "delivered_original_bytes": 3051179262,
   "complete_historical_dependency_mirror": false,
   "complete_not_delivered_file_inventory": false,
   "this_delivery_is_new_mathematical_acceptance": false,
@@ -60,5 +60,6 @@
   "latest_proof_asset_integration": "docs/PROOF-ASSET-INTEGRATION-20261119.md",
   "external_k9_full_maintainer_replay": false,
   "n26_native_continuous_goal_scope": "native geometric and arithmetic route",
-  "n26_external_global_replay": "cover26/REPLAY-20261112.json"
+  "n26_external_global_replay": "cover26/REPLAY-20261112.json",
+  "n11_exact_unrestricted_lean_proof": "cover11/lean-exact/README.md"
 }
